@@ -714,7 +714,15 @@ def make_player_let_escape(race_records):
 
     valid = df.dropna(
 
-        subset=["2コース登録番号", "2コース選手", "1コース着順"]
+        subset=[
+
+            "2コース登録番号",
+
+            "2コース選手",
+
+            "1コース着順"
+
+        ]
 
     ).copy()
 
@@ -732,35 +740,21 @@ def make_player_let_escape(race_records):
 
     result = valid.groupby(
 
-    ["2コース登録番号", "2コース選手"]
+        ["2コース登録番号", "2コース選手"]
 
-).agg(
+    ).agg(
 
-    出走数=("逃がした", "count"),
+        出走数=("逃がした", "count"),
 
-    逃がし数=("逃がした", "sum")
+        逃がし数=("逃がした", "sum")
 
-).reset_index()
-
-result["2コース逃がし率(%)"] = (
-
-    result["逃がし数"] / result["出走数"] * 100
-
-).round(1)
-
-return result.sort_values(
-
-    "2コース逃がし率(%)",
-
-    ascending=False
-
-)
+    ).reset_index()
 
     result["2コース逃がし率(%)"] = (
 
-        result["逃がし回数"]
+        result["逃がし数"]
 
-        / result["2コース出走数"] * 100
+        / result["出走数"] * 100
 
     ).round(1)
 
@@ -771,12 +765,6 @@ return result.sort_values(
         ascending=False
 
     )
-
-# ==================================
-
-# 逃げたレースの2着・3着コース
-
-# ==================================
 
 def make_after_escape(race_records):
 
