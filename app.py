@@ -351,7 +351,9 @@ def minmax_score(value, values, higher_is_better=True):
 
     score = (number - min(valid)) / (max(valid) - min(valid)) * 100
 
-    return score if higher_is_better else 100 - scoredef predict_race(race_df, stats_df):
+    return score if higher_is_better else 100 - score
+
+　　　def predict_race(race_df, stats_df):
 
     rows = []
 
