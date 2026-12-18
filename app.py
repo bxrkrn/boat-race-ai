@@ -820,6 +820,268 @@ def make_after_escape(race_records):
 
     return pd.DataFrame(rows)
 
+
+# ==================================
+
+# 予想エンジン
+
+# ==================================
+
+def make_race_prediction(race_df, stats_df, after_df):
+
+    if race_df.empty:
+
+        return pd.DataFrame(), [], []
+
+    boats = []
+
+    for _, row in race_df.iterrows():
+
+        lane = to_int(row.get("枠番"))
+
+        regno = to_int(row.get("登録番号"))
+
+        if lane is None:
+
+            continue
+
+        player_stats = pd.DataFrame()
+
+        if not stats_df.empty and regno is not None:
+
+            player_stats = stats_df[
+
+                (pd.to_numeric(
+
+                    stats_df["選手登録番号"],
+
+                    errors="coerce"
+
+                ) == regno)
+
+                & (stats_df["コース"] == lane)
+
+            ]
+
+        course_score = 50.0
+
+        st_score = 50.0
+
+        history_count = 0
+
+        if not player_stats.empty:
+
+            s = player_stats.iloc[0]
+
+            history_count = int(s["出走数"])
+
+            first_rate = float(s["1着率(%)"])
+
+            second_rate = float(s["2連対率(%)"])
+
+            third_rate = float(s["3連対率(%)"])
+
+            course_score = (
+
+                first_rate * 0.40
+
+                + second_rate * 0.30
+
+                + third_rate * 0.15
+
+            )
+
+            avg_st = to_float(s["ST平均"])
+
+            if avg_st is not None:
+
+                st_score = max(
+
+                    0,
+
+                    min(100, (0.25 - avg_st) * 400)
+
+                )
+
+        national = to_float(row.get("全国勝率"))
+
+        local = to_float(row.get("当地勝率"))
+
+        motor = to_float(row.get("モーター2連対率"))
+
+        national_score = (
+
+            min(100, max(0, national * 10))
+
+            if national is not None else 50
+
+        )
+
+        local_score = (
+
+            min(100, max(0, local * 10))
+
+            if local is not None else 50
+
+        )
+
+        motor_score = (
+
+            min(100, max(0, motor))
+
+            if motor is not None else 50
+
+        )
+
+        total_score = (
+
+            course_score * 0.45
+
+            + st_score * 0.15
+
+            + national_score * 0.15
+
+            + local_score * 0.10
+
+            + motor_score * 0.15
+
+        )
+
+        boats.append({
+
+            "枠番": lane,
+
+            "選手名": row.get("選手名"),
+
+            "登録番号": regno,
+
+            "級別": row.get("級別"),
+
+            "コース別出走数": history_count,
+
+            "コース別評価": round(course_score, 1),
+
+            "ST評価": round(st_score, 1),
+
+            "全国勝率": national,
+
+            "当地勝率": local,
+
+            "モーター2連対率": motor,
+
+            "総合スコア": round(total_score, 1)
+
+        })
+
+    if not boats:
+
+        return pd.DataFrame(), [], []
+
+    ranking = pd.DataFrame(boats).sort_values(
+
+        "総合スコア",
+
+        ascending=False
+
+    ).reset_index(drop=True)
+
+    # 3連単の組み合わせを評価
+
+    import itertools
+
+    combinations = []
+
+    score_map = {
+
+        int(row["枠番"]): float(row["総合スコア"])
+
+        for _, row in ranking.iterrows()
+
+    }
+
+    after_map = {}
+
+    if after_df is not None and not after_df.empty:
+
+        for _, row in after_df.iterrows():
+
+            course = int(row["コース"])
+
+            after_map[course] = {
+
+                "second": float(row["2着率(%)"]),
+
+                "third": float(row["3着率(%)"])
+
+            }
+
+    for combo in itertools.permutations(
+
+        score_map.keys(), 3
+
+    ):
+
+        first, second, third = combo
+
+        score = (
+
+            score_map[first] * 0.50
+
+            + score_map[second] * 0.30
+
+            + score_map[third] * 0.20
+
+        )
+
+        # 1コースが逃げた後の2着・3着傾向を反映
+
+        if first == 1:
+
+            if second in after_map:
+
+                score += after_map[second]["second"] * 0.08
+
+            if third in after_map:
+
+                score += after_map[third]["third"] * 0.05
+
+        combinations.append({
+
+            "買い目": f"{first}-{second}-{third}",
+
+            "評価スコア": round(score, 2)
+
+        })
+
+    combo_df = pd.DataFrame(combinations).sort_values(
+
+        "評価スコア",
+
+        ascending=False
+
+    ).reset_index(drop=True)
+
+    # 本線：評価上位8点
+
+    main_bets = combo_df.head(8)["買い目"].tolist()
+
+    # 穴：1番人気評価以外の1着候補を含む組み合わせ
+
+    top_boat = int(ranking.iloc[0]["枠番"])
+
+    upset_df = combo_df[
+
+        combo_df["買い目"].apply(
+
+            lambda x: int(x.split("-")[0]) != top_boat
+
+        )
+
+    ]
+
+    upset_bets = upset_df.head(5)["買い目"].tolist()
+
+    return ranking, main_bets, upset_bets
 # ==================================
 
 # 今日の出走表
@@ -1260,4 +1522,162 @@ st.caption(
 
     "データ提供：Boatrace Open API（非公式）"
 
+
+# ==================================
+
+# 3連単予想画面
+
+# ==================================
+
+st.divider()
+
+st.header("🤖 AIレース予想")
+
+if today_df.empty:
+
+    st.warning("今日の出走表が取得できていません。")
+
+elif "statistics_df" not in st.session_state:
+
+    st.info(
+
+        "先に「過去データを取得して集計する」を押してね。"
+
+    )
+
+else:
+
+    stats_df = st.session_state["statistics_df"]
+
+    after_df = st.session_state.get(
+
+        "after_escape_df",
+
+        pd.DataFrame()
+
+    )
+
+    prediction_stadium = st.selectbox(
+
+        "予想する競艇場",
+
+        sorted(today_df["レース場"].dropna().unique()),
+
+        key="prediction_stadium"
+
+    )
+
+    prediction_stadium_df = today_df[
+
+        today_df["レース場"] == prediction_stadium
+
+    ]
+
+    prediction_race = st.selectbox(
+
+        "予想するレース番号",
+
+        sorted(
+
+            prediction_stadium_df["レース番号"].unique(),
+
+            key=lambda x: int(x)
+
+        ),
+
+        key="prediction_race"
+
+    )
+
+    selected_race_df = prediction_stadium_df[
+
+        prediction_stadium_df["レース番号"]
+
+        == prediction_race
+
+    ].copy()
+
+    if st.button("🚤 このレースをAI予想する"):
+
+        ranking, main_bets, upset_bets = (
+
+            make_race_prediction(
+
+                selected_race_df,
+
+                stats_df,
+
+                after_df
+
+            )
+
+        )
+
+        st.session_state["prediction_ranking"] = ranking
+
+        st.session_state["prediction_main"] = main_bets
+
+        st.session_state["prediction_upset"] = upset_bets
+
+        st.session_state["prediction_name"] = (
+
+            f"{prediction_stadium} {prediction_race}R"
+
+        )
+
+    if "prediction_ranking" in st.session_state:
+
+        st.subheader(
+
+            "📊 " + st.session_state["prediction_name"]
+
+        )
+
+        ranking = st.session_state["prediction_ranking"]
+
+        if ranking.empty:
+
+            st.warning("予想に必要な選手データがありません。")
+
+        else:
+
+            st.write("### 🏆 6艇総合ランキング")
+
+            st.dataframe(
+
+                ranking,
+
+                use_container_width=True,
+
+                hide_index=True
+
+            )
+
+            st.write("### 🎯 本線3連単")
+
+            for i, bet in enumerate(
+
+                st.session_state["prediction_main"], 1
+
+            ):
+
+                st.write(f"{i}. **{bet}**")
+
+            st.write("### 💥 穴狙い3連単")
+
+            for i, bet in enumerate(
+
+                st.session_state["prediction_upset"], 1
+
+            ):
+
+                st.write(f"{i}. **{bet}**")
+
+            st.caption(
+
+                "※過去成績などから算出した試作スコア。"
+
+                "的中率や期待値を保証するものではありません。"
+
+            )
 )
