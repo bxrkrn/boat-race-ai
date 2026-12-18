@@ -636,7 +636,7 @@ if today_df.empty:
     st.stop()
     with st.sidebar:
 
-    st.header("データ設定")
+        st.header("データ設定")
 
     history_days = st.selectbox("過去データの期間", [30, 60, 90, 180], index=0, format_func=lambda value: f"過去{value}日")
 
