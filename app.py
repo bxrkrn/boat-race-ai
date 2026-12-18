@@ -146,7 +146,17 @@ def get_today_races():
 
             racers = race.get("racers", {})
 
+            preview = race.get("preview") or {}
+
+            preview_racers = preview.get("racers") or {}
+
             for entry_number, racer in racers.items():
+
+                preview_racer = (
+
+                    preview_racers.get(str(entry_number)) or {}
+
+                
 
                 records.append({
 
@@ -156,9 +166,11 @@ def get_today_races():
 
                     "レース番号": race_number,
 
-                    "枠番": entry_number,
+                       "展示タイム": preview_racer.get("exhibition_time"),
 
-                    "選手名": racer.get("name"),
+                    "展示ST": preview_racer.get("start_timing"),
+
+                    "進入コース": preview_racer.get("course_number"),
 
                     "登録番号": racer.get("number"),
 
