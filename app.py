@@ -70,9 +70,15 @@ if st.button("本日のデータを取得"):
 
                 data = json.loads(raw_data)
 
-                st.subheader("取得したデータ")
+                st.subheader("取得データの確認")
 
-                st.json(data)
+st.text_area(
+
+    "データの先頭500文字",
+
+    raw_data[:500],
+
+    height=250
 
                 if isinstance(data, list):
 
