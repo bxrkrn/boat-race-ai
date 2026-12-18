@@ -6,7 +6,7 @@ def stadium_name(number):
     except (TypeError, ValueError):
         return f"場番号{number}"
 
-
+import streamlit as st
 @st.cache_data(ttl=600, show_spinner=False)
 def get_json(url):
     try:
