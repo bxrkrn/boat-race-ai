@@ -1,13 +1,20 @@
-
-
-
 import streamlit as st
 
 import pandas as pd
 
 import requests
 
-st.set_page_config(page_title="競艇AI", page_icon="🚤", layout="wide")
+import json
+
+st.set_page_config(
+
+    page_title="競艇AI",
+
+    page_icon="🚤",
+
+    layout="wide"
+
+)
 
 st.title("🚤 競艇AI")
 
@@ -21,82 +28,79 @@ API_URL = "https://boatraceopenapi.github.io/api/v1/today.json"
 
 def get_data():
 
-    response = requests.get(API_URL, timeout=20)
+    response = requests.get(
+
+        API_URL,
+
+        timeout=20,
+
+        headers={"User-Agent": "BoatRaceAI/1.0"}
+
+    )
 
     response.raise_for_status()
 
-    return response.json()
+    return response.status_code, response.text
 
 if st.button("本日のデータを取得"):
 
     try:
 
-        data = get_data()
+        with st.spinner("データを取得中..."):
 
-        st.success("データを取得しました！")
+            status_code, raw_data = get_data()
 
-        st.json(data)
+        st.success("APIへの接続に成功しました！")
 
-    except Exception as error:
+        st.write("HTTPステータスコード")
 
-        st.error("データ取得に失敗しました。")
+        st.code(str(status_code))
 
-        st.write(str(error))
+        st.write("取得データの文字数")
 
-st.subheader("今後追加する機能")
+        st.write(len(raw_data))
 
-st.write("・全国24場のレース分析")
+        if not raw_data.strip():
 
-st.write("・選手のコース別成績")
+            st.warning("APIからデータが返ってきていません。")
 
-st.write("・モーター性能の分析")
+        else:
 
-st.write("・展示タイムとスタート展示の分析")
+            try:
 
-st.write("・3連単120通りの確率推定")
+                data = json.loads(raw_data)
 
-st.write("・的中率と回収率の検証")
-import streamlit as st
+                st.subheader("取得したデータ")
 
-import pandas as pd
+                st.json(data)
 
-import requests
+                if isinstance(data, list):
 
-st.set_page_config(page_title="競艇AI", page_icon="🚤", layout="wide")
+                    st.write("データ件数：", len(data))
 
-st.title("🚤 競艇AI")
+                elif isinstance(data, dict):
 
-st.caption("全国24場対応を目指す競艇データ分析システム")
+                    st.write("データ項目数：", len(data))
 
-st.warning("現在は試作版です。予測精度や回収率は保証されません。")
+            except json.JSONDecodeError:
 
-API_URL = "https://boatraceopenapi.github.io/api/v1/today.json"
+                st.warning("取得内容はJSON形式ではありません。")
 
-@st.cache_data(ttl=300)
+                st.code(raw_data[:10000])
 
-def get_data():
+    except requests.exceptions.RequestException as error:
 
-    response = requests.get(API_URL, timeout=20)
+        st.error("APIへの接続に失敗しました。")
 
-    response.raise_for_status()
-
-    return response.json()
-
-if st.button("本日のデータを取得"):
-
-    try:
-
-        data = get_data()
-
-        st.success("データを取得しました！")
-
-        st.json(data)
+        st.exception(error)
 
     except Exception as error:
 
-        st.error("データ取得に失敗しました。")
+        st.error("予期しないエラーが発生しました。")
 
-        st.write(str(error))
+        st.exception(error)
+
+st.divider()
 
 st.subheader("今後追加する機能")
 
