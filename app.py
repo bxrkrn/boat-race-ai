@@ -1,5 +1,3 @@
-
-
 import streamlit as st
 
 import pandas as pd
@@ -1842,3 +1840,5 @@ else:
                 "的中率や期待値を保証するものではありません。"
 
             )
+
+
