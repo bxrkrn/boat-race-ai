@@ -1,35 +1,3 @@
-import itertools
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-
-import pandas as pd
-import requests
-import streamlit as st
-
-# ================================
-# 基本設定
-# ================================
-st.set_page_config(page_title="競艇予想AI", page_icon="🚤", layout="wide")
-st.title("🚤 競艇予想AI")
-st.caption("全国24場の出走表・直前情報・過去結果を使う予想支援ツール")
-
-BASE_URL = "https://boatraceopenapi.github.io/api/v1"
-STADIUMS = {
-    1: "桐生", 2: "戸田", 3: "江戸川", 4: "平和島", 5: "多摩川", 6: "浜名湖",
-    7: "蒲郡", 8: "常滑", 9: "津", 10: "三国", 11: "びわこ", 12: "住之江",
-    13: "尼崎", 14: "鳴門", 15: "丸亀", 16: "児島", 17: "宮島", 18: "徳山",
-    19: "下関", 20: "若松", 21: "芦屋", 22: "福岡", 23: "唐津", 24: "大村",
-}
-TODAY = datetime.now(ZoneInfo("Asia/Tokyo")).date()
-
-
-def to_num(value, default=None):
-    try:
-        if value is None or pd.isna(value):
-            return default
-        return float(value)
-    except (TypeError, ValueError):
-        return default
 
 
 def stadium_name(number):
