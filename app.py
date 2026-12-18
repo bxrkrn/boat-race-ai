@@ -1518,7 +1518,7 @@ if "after_escape_df" in st.session_state:
 
 st.divider()
 
-st.caption("データ提供：Boatrace Open API（非公式）"
+st.caption("データ提供：Boatrace Open API（非公式）")
 
 
 # ==================================
