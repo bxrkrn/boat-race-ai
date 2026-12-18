@@ -1,6 +1,6 @@
 
 from datetime import datetime, timedelta
-from datetime import datetime
+from zoneinfo import ZoneInfo
 import pandas as pd
 
 import requests
