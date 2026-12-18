@@ -141,16 +141,25 @@ def get_today_races():
         races = stadium.get("races", {})
 
         for race_number, race in races.items():
-
-            racers = race.get("racers", {})
+racers = race.get("racers") or {}
 
             preview = race.get("preview") or {}
 
             preview_racers = preview.get("racers") or {}
 
+            race_key = (
+
+                int(stadium_number),
+
+                int(race_number)
+
+            )
+
+            race_objects[race_key] = race
+
             for entry_number, racer in racers.items():
 
-                                preview_racer = (
+                preview_racer = (
 
                     preview_racers.get(str(entry_number)) or {}
 
@@ -158,25 +167,19 @@ def get_today_races():
 
                 records.append({
 
-                
-
-                records.append({
-
                     "レース場": stadium_name(stadium_number),
 
-                    "レース場番号": stadium_number,
+                    "レース場番号": int(stadium_number),
 
-                    "レース番号": race_number,
+                    "レース番号": int(race_number),
 
-                       "展示タイム": preview_racer.get("exhibition_time"),
+                    "枠番": int(entry_number),
 
-                    "展示ST": preview_racer.get("start_timing"),
-
-                    "進入コース": preview_racer.get("course_number"),
+                    "選手名": racer.get("name"),
 
                     "登録番号": racer.get("number"),
 
-                    "級別": racer.get("rank_number_source"),
+                    "級別": racer.get("rank_number"),
 
                     "全国勝率": racer.get("national_win_rate"),
 
@@ -186,10 +189,20 @@ def get_today_races():
 
                     "当地勝率": racer.get("local_win_rate"),
 
-                    "モーター2連対率": racer.get("motor_top_2_percent")
+                    "当地2連対率": racer.get("local_top_2_percent"),
+
+                    "モーター2連対率": racer.get("motor_top_2_percent"),
+
+                    "平均ST": racer.get("average_start_timing"),
+
+                    "展示タイム": preview_racer.get("exhibition_time"),
+
+                    "展示ST": preview_racer.get("start_timing"),
+
+                    "進入コース": preview_racer.get("course_number")
 
                 })
-
+            
     return pd.DataFrame(records)
 
 # ==================================
