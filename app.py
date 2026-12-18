@@ -839,6 +839,8 @@ def make_after_escape(race_records):
 
 # ==================================
 
+
+
 def make_race_prediction(race_df, stats_df, after_df):
 
     if race_df.empty:
@@ -853,9 +855,19 @@ def make_race_prediction(race_df, stats_df, after_df):
 
         regno = to_int(row.get("登録番号"))
 
+        course = to_int(row.get("進入コース"))
+
         if lane is None:
 
             continue
+
+        # 展示進入が取れない場合は枠番を仮使用
+
+        if course is None or course < 1 or course > 6:
+
+            course = lane
+
+        # 実際の進入コースで過去成績を検索
 
         player_stats = pd.DataFrame()
 
@@ -871,13 +883,11 @@ def make_race_prediction(race_df, stats_df, after_df):
 
                 ) == regno)
 
-                & (stats_df["コース"] == lane)
+                & (stats_df["コース"] == course)
 
             ]
 
         course_score = 50.0
-
-        st_score = 50.0
 
         history_count = 0
 
@@ -887,33 +897,15 @@ def make_race_prediction(race_df, stats_df, after_df):
 
             history_count = int(s["出走数"])
 
-            first_rate = float(s["1着率(%)"])
-
-            second_rate = float(s["2連対率(%)"])
-
-            third_rate = float(s["3連対率(%)"])
-
             course_score = (
 
-                first_rate * 0.40
+                float(s["1着率(%)"]) * 0.40
 
-                + second_rate * 0.30
+                + float(s["2連対率(%)"]) * 0.30
 
-                + third_rate * 0.15
+                + float(s["3連対率(%)"]) * 0.15
 
             )
-
-            avg_st = to_float(s["ST平均"])
-
-            if avg_st is not None:
-
-                st_score = max(
-
-                    0,
-
-                    min(100, (0.25 - avg_st) * 400)
-
-                )
 
         national = to_float(row.get("全国勝率"))
 
@@ -945,49 +937,159 @@ def make_race_prediction(race_df, stats_df, after_df):
 
         )
 
-        total_score = (
+        exhibition = to_float(row.get("展示タイム"))
 
-            course_score * 0.45
-
-            + st_score * 0.15
-
-            + national_score * 0.15
-
-            + local_score * 0.10
-
-            + motor_score * 0.15
-
-        )
+        exhibition_st = to_float(row.get("展示ST"))
 
         boats.append({
 
             "枠番": lane,
 
+            "進入コース": course,
+
             "選手名": row.get("選手名"),
 
             "登録番号": regno,
 
-            "級別": row.get("級別"),
-
             "コース別出走数": history_count,
 
-            "コース別評価": round(course_score, 1),
+            "コース別評価": course_score,
 
-            "ST評価": round(st_score, 1),
+            "全国勝率評価": national_score,
 
-            "全国勝率": national,
+            "当地勝率評価": local_score,
 
-            "当地勝率": local,
+            "モーター評価": motor_score,
 
-            "モーター2連対率": motor,
+            "展示タイム": exhibition,
 
-            "総合スコア": round(total_score, 1)
+            "展示ST": exhibition_st
 
         })
 
     if not boats:
 
         return pd.DataFrame(), [], []
+
+    # 展示タイムは小さいほど高評価
+
+    times = [
+
+        b["展示タイム"]
+
+        for b in boats
+
+        if b["展示タイム"] is not None
+
+    ]
+
+    if times:
+
+        fastest = min(times)
+
+        slowest = max(times)
+
+        for b in boats:
+
+            t = b["展示タイム"]
+
+            if t is None:
+
+                b["展示タイム評価"] = 50
+
+            elif slowest == fastest:
+
+                b["展示タイム評価"] = 50
+
+            else:
+
+                b["展示タイム評価"] = (
+
+                    100 - (t - fastest)
+
+                    / (slowest - fastest) * 100
+
+                )
+
+    else:
+
+        for b in boats:
+
+            b["展示タイム評価"] = 50
+
+    # 展示STは小さいほど高評価
+
+    valid_st = [
+
+        b["展示ST"]
+
+        for b in boats
+
+        if b["展示ST"] is not None
+
+        and b["展示ST"] >= 0
+
+    ]
+
+    if valid_st:
+
+        best_st = min(valid_st)
+
+        worst_st = max(valid_st)
+
+        for b in boats:
+
+            st_value = b["展示ST"]
+
+            if st_value is None:
+
+                b["展示ST評価"] = 50
+
+            elif st_value < 0:
+
+                b["展示ST評価"] = 0
+
+            elif worst_st == best_st:
+
+                b["展示ST評価"] = 50
+
+            else:
+
+                b["展示ST評価"] = (
+
+                    100 - (st_value - best_st)
+
+                    / (worst_st - best_st) * 100
+
+                )
+
+    else:
+
+        for b in boats:
+
+            b["展示ST評価"] = 50
+
+    # 総合スコア
+
+    for b in boats:
+
+        b["総合スコア"] = round(
+
+            b["コース別評価"] * 0.35
+
+            + b["展示タイム評価"] * 0.25
+
+            + b["展示ST評価"] * 0.15
+
+            + b["全国勝率評価"] * 0.10
+
+            + b["当地勝率評価"] * 0.05
+
+            + b["モーター評価"] * 0.10,
+
+            1
+
+        )
 
     ranking = pd.DataFrame(boats).sort_values(
 
@@ -997,19 +1099,27 @@ def make_race_prediction(race_df, stats_df, after_df):
 
     ).reset_index(drop=True)
 
-    # 3連単の組み合わせを評価
+    # 枠番ごとの評価と実際の進入コース
+
+    score_map = {
+
+        int(b["枠番"]): float(b["総合スコア"])
+
+        for b in boats
+
+    }
+
+    course_map = {
+
+        int(b["枠番"]): int(b["進入コース"])
+
+        for b in boats
+
+    }
 
     import itertools
 
     combinations = []
-
-    score_map = {
-
-        int(row["枠番"]): float(row["総合スコア"])
-
-        for _, row in ranking.iterrows()
-
-    }
 
     after_map = {}
 
@@ -1017,9 +1127,9 @@ def make_race_prediction(race_df, stats_df, after_df):
 
         for _, row in after_df.iterrows():
 
-            course = int(row["コース"])
+            c = int(row["コース"])
 
-            after_map[course] = {
+            after_map[c] = {
 
                 "second": float(row["2着率(%)"]),
 
@@ -1027,11 +1137,7 @@ def make_race_prediction(race_df, stats_df, after_df):
 
             }
 
-    for combo in itertools.permutations(
-
-        score_map.keys(), 3
-
-    ):
+    for combo in itertools.permutations(score_map.keys(), 3):
 
         first, second, third = combo
 
@@ -1045,21 +1151,63 @@ def make_race_prediction(race_df, stats_df, after_df):
 
         )
 
-        # 1コースが逃げた後の2着・3着傾向を反映
+        # 1着艇が実際に1コース進入の場合だけ逃げ後傾向を加味
 
-        if first == 1:
+        if course_map[first] == 1:
 
-            if second in after_map:
+            second_course = course_map[second]
 
-                score += after_map[second]["second"] * 0.08
+            third_course = course_map[third]
 
-            if third in after_map:
+            if second_course in after_map:
 
-                score += after_map[third]["third"] * 0.05
+                score += (
+
+                    after_map[second_course]["second"] * 0.08
+
+                )
+
+            if third_course in after_map:
+
+                score += (
+
+                    after_map[third_course]["third"] * 0.05
+
+                )
 
         combinations.append({
 
             "買い目": f"{first}-{second}-{third}",
+
+            "評価スコア": round(score, 2)
+
+        })
+
+    combo_df = pd.DataFrame(combinations).sort_values(
+
+        "評価スコア",
+
+        ascending=False
+
+    ).reset_index(drop=True)
+
+    main_bets = combo_df.head(8)["買い目"].tolist()
+
+    top_boat = int(ranking.iloc[0]["枠番"])
+
+    upset_df = combo_df[
+
+        combo_df["買い目"].apply(
+
+            lambda x: int(x.split("-")[0]) != top_boat
+
+        )
+
+    ]
+
+    upset_bets = upset_df.head(5)["買い目"].tolist()
+
+    return ranking, main_bets, upset_bets
 
             "評価スコア": round(score, 2)
 
