@@ -1,3 +1,5 @@
+
+
 import streamlit as st
 
 import pandas as pd
@@ -8,11 +10,11 @@ from datetime import datetime, timedelta
 
 from zoneinfo import ZoneInfo
 
-# --------------------------------
+# ==================================
 
 # 基本設定
 
-# --------------------------------
+# ==================================
 
 st.set_page_config(
 
@@ -26,15 +28,31 @@ st.set_page_config(
 
 BASE_URL = "https://boatraceopenapi.github.io/api/v1"
 
+TECHNIQUES = {
+
+    1: "逃げ",
+
+    2: "差し",
+
+    3: "まくり",
+
+    4: "まくり差し",
+
+    5: "抜き",
+
+    6: "恵まれ"
+
+}
+
 st.title("🚤 競艇予想AI")
 
-st.write("全国のレース情報と選手のコース別成績を確認できるツール")
+st.write("全国のレース情報・選手成績・決まり手を分析するツール")
 
-# --------------------------------
+# ==================================
 
-# データ取得
+# JSON取得
 
-# --------------------------------
+# ==================================
 
 @st.cache_data(ttl=600)
 
@@ -54,17 +72,17 @@ def get_json(url):
 
         return None
 
-# --------------------------------
+# ==================================
 
-# 今日のレース情報
+# 今日の出走表
 
-# --------------------------------
+# ==================================
 
 def get_today_races():
 
     data = get_json(
 
-        "https://boatraceopenapi.github.io/api/v1/today.json"
+        f"{BASE_URL}/today.json"
 
     )
 
@@ -120,15 +138,17 @@ def get_today_races():
 
     return pd.DataFrame(records)
 
-# --------------------------------
+# ==================================
 
-# 過去のレース結果を取得
+# 過去のレース結果取得
 
-# --------------------------------
+# ==================================
 
 def get_history(days):
 
     records = []
+
+    race_records = []
 
     today = datetime.now(
 
@@ -180,17 +200,91 @@ def get_history(days):
 
                     result = race.get("result") or {}
 
-                    result_racers = result.get("racers") or {}
+                    racers = result.get("racers") or {}
 
-                    for entry_number, racer in result_racers.items():
+                    if not racers:
+
+                        continue
+
+                    technique_number = result.get(
+
+                        "technique_number"
+
+                    )
+
+                    try:
+
+                        technique_number = int(technique_number)
+
+                    except (ValueError, TypeError):
+
+                        technique_number = None
+
+                    technique_name = TECHNIQUES.get(
+
+                        technique_number,
+
+                        "不明"
+
+                    )
+
+                    winner_name = None
+
+                    winner_number = None
+
+                    # まず1着選手を確認
+
+                    for entry_number, racer in racers.items():
+
+                        place = racer.get("place_number")
+
+                        try:
+
+                            place = int(place)
+
+                        except (ValueError, TypeError):
+
+                            continue
+
+                        if place == 1:
+
+                            winner_name = racer.get("name")
+
+                            winner_number = racer.get("number")
+
+                            break
+
+                    # レース単位の決まり手記録
+
+                    if winner_name and technique_number in TECHNIQUES:
+
+                        race_records.append({
+
+                            "日付": target_date.strftime("%Y-%m-%d"),
+
+                            "レース場番号": str(stadium_number),
+
+                            "レース番号": str(race_number),
+
+                            "決まり手番号": technique_number,
+
+                            "決まり手": technique_name,
+
+                            "1着選手": winner_name,
+
+                            "登録番号": winner_number
+
+                        })
+
+                    # 選手ごとの成績記録
+
+                    for entry_number, racer in racers.items():
 
                         place = racer.get("place_number")
 
                         course = racer.get("course_number")
 
-                        if place is None or course is None:
-
-                            continue
+                        start_timing = racer.get("start_timing")
 
                         try:
 
@@ -210,13 +304,23 @@ def get_history(days):
 
                             continue
 
+                        try:
+
+                            start_timing = float(start_timing)
+
+                        except (ValueError, TypeError):
+
+                            start_timing = None
+
+                        is_winner = (place == 1)
+
                         records.append({
 
                             "日付": target_date.strftime("%Y-%m-%d"),
 
-                            "レース場番号": stadium_number,
+                            "レース場番号": str(stadium_number),
 
-                            "レース番号": race_number,
+                            "レース番号": str(race_number),
 
                             "選手登録番号": racer.get("number"),
 
@@ -228,7 +332,17 @@ def get_history(days):
 
                             "着順": place,
 
-                            "ST": racer.get("start_timing")
+                            "ST": start_timing,
+
+                            "決まり手": (
+
+                                technique_name
+
+                                if is_winner
+
+                                else None
+
+                            )
 
                         })
 
@@ -238,13 +352,13 @@ def get_history(days):
 
     status.empty()
 
-    return records
+    return records, race_records
 
-# --------------------------------
+# ==================================
 
-# コース別成績を集計
+# 選手別・コース別成績
 
-# --------------------------------
+# ==================================
 
 def make_statistics(records):
 
@@ -272,7 +386,17 @@ def make_statistics(records):
 
     df = df.dropna(
 
-        subset=["選手登録番号", "選手名", "コース", "着順"]
+        subset=[
+
+            "選手登録番号",
+
+            "選手名",
+
+            "コース",
+
+            "着順"
+
+        ]
 
     )
 
@@ -340,11 +464,101 @@ def make_statistics(records):
 
     return stats
 
-# --------------------------------
+# ==================================
 
-# 画面：今日のレース
+# 選手別・決まり手集計
 
-# --------------------------------
+# ==================================
+
+def make_player_techniques(records):
+
+    if not records:
+
+        return pd.DataFrame()
+
+    df = pd.DataFrame(records)
+
+    winners = df[
+
+        (df["着順"] == 1)
+
+        & df["決まり手"].notna()
+
+    ].copy()
+
+    if winners.empty:
+
+        return pd.DataFrame()
+
+    result = pd.crosstab(
+
+        [
+
+            winners["選手登録番号"],
+
+            winners["選手名"]
+
+        ],
+
+        winners["決まり手"]
+
+    ).reset_index()
+
+    for name in TECHNIQUES.values():
+
+        if name not in result.columns:
+
+            result[name] = 0
+
+    result["決まり手合計"] = result[
+
+        list(TECHNIQUES.values())
+
+    ].sum(axis=1)
+
+    return result
+
+# ==================================
+
+# レース場別・決まり手集計
+
+# ==================================
+
+def make_stadium_techniques(race_records):
+
+    if not race_records:
+
+        return pd.DataFrame()
+
+    df = pd.DataFrame(race_records)
+
+    result = pd.crosstab(
+
+        df["レース場番号"],
+
+        df["決まり手"]
+
+    ).reset_index()
+
+    for name in TECHNIQUES.values():
+
+        if name not in result.columns:
+
+            result[name] = 0
+
+    result["レース数"] = result[
+
+        list(TECHNIQUES.values())
+
+    ].sum(axis=1)
+
+    return result.sort_values("レース場番号")
+
+# ==================================
+
+# 今日の出走表画面
+
+# ==================================
 
 st.header("📋 今日の出走表")
 
@@ -362,17 +576,13 @@ if not today_df.empty:
 
     )
 
-    col2.metric(
+    race_count = today_df.groupby(
 
-        "レース数",
+        ["レース場番号", "レース番号"]
 
-        today_df.groupby(
+    ).ngroups
 
-            ["レース場番号", "レース番号"]
-
-        ).ngroups
-
-    )
+    col2.metric("レース数", race_count)
 
     col3.metric(
 
@@ -458,15 +668,15 @@ else:
 
     st.warning("今日の出走表データを取得できませんでした。")
 
-# --------------------------------
+# ==================================
 
-# 画面：過去の成績
+# 過去データ分析画面
 
-# --------------------------------
+# ==================================
 
 st.divider()
 
-st.header("📊 過去のコース別成績")
+st.header("📊 過去の成績分析")
 
 history_days = st.selectbox(
 
@@ -474,51 +684,61 @@ history_days = st.selectbox(
 
     [7, 14, 30],
 
-    index=0
+    index=2
 
 )
 
 if st.button("過去データを取得して集計する"):
 
-    with st.spinner("過去のレース結果を取得中..."):
+    with st.spinner("過去データを取得中..."):
 
-        history_records = get_history(history_days)
+        history_records, race_records = get_history(
 
-        if history_records:
+            history_days
 
-            history_df = pd.DataFrame(
+        )
 
-                history_records
+        st.session_state["history_records"] = history_records
 
-            )
+        st.session_state["race_records"] = race_records
 
-            statistics_df = make_statistics(
+        st.session_state["statistics_df"] = make_statistics(
 
-                history_records
+            history_records
 
-            )
+        )
 
-            st.session_state["history_df"] = history_df
+        st.session_state["player_techniques"] = make_player_techniques(
 
-            st.session_state["statistics_df"] = statistics_df
+            history_records
 
-        else:
+        )
 
-            st.session_state["history_df"] = pd.DataFrame()
+        st.session_state["stadium_techniques"] = make_stadium_techniques(
 
-            st.session_state["statistics_df"] = pd.DataFrame()
+            race_records
+
+        )
+
+# ==================================
+
+# 集計結果表示
+
+# ==================================
 
 if "statistics_df" in st.session_state:
 
     statistics_df = st.session_state["statistics_df"]
 
+    history_records = st.session_state["history_records"]
+
+    st.success(
+
+        f"選手の出走記録：{len(history_records):,}件"
+
+    )
+
     if not statistics_df.empty:
-
-        st.success(
-
-            f"集計完了！ {len(st.session_state['history_df'])} 件の選手成績を取得したよ。"
-
-        )
 
         st.subheader("選手別・コース別成績")
 
@@ -570,13 +790,111 @@ if "statistics_df" in st.session_state:
 
         )
 
-    else:
+# ==================================
 
-        st.warning(
+# 選手別・決まり手表示
 
-            "過去の結果データが見つからなかったよ。"
+# ==================================
+
+if "player_techniques" in st.session_state:
+
+    st.divider()
+
+    st.header("🏁 選手別・決まり手分析")
+
+    technique_df = st.session_state["player_techniques"]
+
+    if not technique_df.empty:
+
+        technique_players = sorted(
+
+            technique_df["選手名"].dropna().unique()
 
         )
+
+        selected_technique_player = st.selectbox(
+
+            "決まり手を確認する選手",
+
+            technique_players,
+
+            key="technique_player"
+
+        )
+
+        selected_df = technique_df[
+
+            technique_df["選手名"] == selected_technique_player
+
+        ]
+
+        st.dataframe(
+
+            selected_df,
+
+            use_container_width=True,
+
+            hide_index=True
+
+        )
+
+        st.caption(
+
+            "決まり手は、そのレースで1着になった選手にのみ集計しているよ。"
+
+        )
+
+    else:
+
+        st.info("決まり手データがまだありません。")
+
+# ==================================
+
+# レース場別・決まり手表示
+
+# ==================================
+
+if "stadium_techniques" in st.session_state:
+
+    st.divider()
+
+    st.header("🏟️ レース場別・決まり手傾向")
+
+    stadium_df = st.session_state["stadium_techniques"]
+
+    if not stadium_df.empty:
+
+        st.dataframe(
+
+            stadium_df,
+
+            use_container_width=True,
+
+            hide_index=True
+
+        )
+
+        csv_data = stadium_df.to_csv(
+
+            index=False
+
+        ).encode("utf-8-sig")
+
+        st.download_button(
+
+            "レース場別決まり手をCSV保存",
+
+            data=csv_data,
+
+            file_name="stadium_techniques.csv",
+
+            mime="text/csv"
+
+        )
+
+    else:
+
+        st.info("レース場別の決まり手データがありません。")
 
 st.divider()
 
