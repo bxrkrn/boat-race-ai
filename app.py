@@ -1,18 +1,22 @@
-
-
 import streamlit as st
 
-import requests
-
 import pandas as pd
+
+import requests
 
 from datetime import datetime, timedelta
 
 from zoneinfo import ZoneInfo
 
+# --------------------------------
+
+# 基本設定
+
+# --------------------------------
+
 st.set_page_config(
 
-    page_title="競艇AI",
+    page_title="競艇予想AI",
 
     page_icon="🚤",
 
@@ -20,21 +24,111 @@ st.set_page_config(
 
 )
 
-st.title("🚤 競艇AI")
-
-st.caption("過去レース分析システム")
-
-st.warning(
-
-    "試作版です。データの欠損や誤りがある場合があります。"
-
-)
-
 BASE_URL = "https://boatraceopenapi.github.io/api/v1"
 
-@st.cache_data(ttl=3600)
+st.title("🚤 競艇予想AI")
+
+st.write("全国のレース情報と選手のコース別成績を確認できるツール")
+
+# --------------------------------
+
+# データ取得
+
+# --------------------------------
+
+@st.cache_data(ttl=600)
+
+def get_json(url):
+
+    try:
+
+        response = requests.get(url, timeout=30)
+
+        if response.status_code != 200:
+
+            return None
+
+        return response.json()
+
+    except Exception:
+
+        return None
+
+# --------------------------------
+
+# 今日のレース情報
+
+# --------------------------------
+
+def get_today_races():
+
+    data = get_json(
+
+        "https://boatraceopenapi.github.io/api/v1/today.json"
+
+    )
+
+    if not data:
+
+        return pd.DataFrame()
+
+    records = []
+
+    stadiums = (
+
+        data.get("programs", {})
+
+        .get("stadiums", {})
+
+    )
+
+    for stadium_number, stadium in stadiums.items():
+
+        races = stadium.get("races", {})
+
+        for race_number, race in races.items():
+
+            racers = race.get("racers", {})
+
+            for entry_number, racer in racers.items():
+
+                records.append({
+
+                    "レース場番号": stadium_number,
+
+                    "レース番号": race_number,
+
+                    "枠番": entry_number,
+
+                    "選手名": racer.get("name"),
+
+                    "登録番号": racer.get("number"),
+
+                    "級別": racer.get("rank_number_source"),
+
+                    "全国勝率": racer.get("national_win_rate"),
+
+                    "全国2連対率": racer.get("national_top_2_percent"),
+
+                    "全国3連対率": racer.get("national_top_3_percent"),
+
+                    "当地勝率": racer.get("local_win_rate"),
+
+                    "モーター2連対率": racer.get("motor_top_2_percent")
+
+                })
+
+    return pd.DataFrame(records)
+
+# --------------------------------
+
+# 過去のレース結果を取得
+
+# --------------------------------
 
 def get_history(days):
+
+    records = []
 
     today = datetime.now(
 
@@ -42,153 +136,115 @@ def get_history(days):
 
     ).date()
 
-    end_date = today - timedelta(days=1)
+    progress = st.progress(0)
 
-    start_date = end_date - timedelta(days=days - 1)
-
-    records = []
-
-    found_days = []
-
-    missing_days = []
+    status = st.empty()
 
     for i in range(days):
 
-        target_date = start_date + timedelta(days=i)
-
-        year = target_date.strftime("%Y")
+        target_date = today - timedelta(days=i + 1)
 
         date_text = target_date.strftime("%Y%m%d")
 
+        year_text = target_date.strftime("%Y")
+
         url = (
 
-            f"{BASE_URL}/{year}/{date_text}.json"
+            f"{BASE_URL}/{year_text}/{date_text}.json"
 
         )
 
-        response = requests.get(
+        status.write(
 
-            url,
-
-            timeout=30,
-
-            headers={"User-Agent": "BoatRaceAI/1.0"}
+            f"取得中：{target_date.strftime('%Y-%m-%d')}"
 
         )
 
-        if response.status_code == 404:
+        data = get_json(url)
 
-            missing_days.append(date_text)
+        if data:
 
-            continue
+            stadiums = (
 
-        response.raise_for_status()
+                data.get("programs", {})
 
-        data = response.json()
+                .get("stadiums", {})
 
-        stadiums = (
+            )
 
-            data.get("programs", {})
+            for stadium_number, stadium in stadiums.items():
 
-            .get("stadiums", {})
+                races = stadium.get("races", {})
 
-        )
+                for race_number, race in races.items():
 
-        day_has_data = False
+                    result = race.get("result") or {}
 
-        for stadium_no, stadium_data in stadiums.items():
+                    result_racers = result.get("racers") or {}
 
-            races = stadium_data.get("races", {})
+                    for entry_number, racer in result_racers.items():
 
-            for race_no, race_data in races.items():
+                        place = racer.get("place_number")
 
-                result = race_data.get("result") or {}
+                        course = racer.get("course_number")
 
-                racers = result.get("racers") or {}
+                        if place is None or course is None:
 
-                for lane, racer in racers.items():
+                            continue
 
-                    if not isinstance(racer, dict):
+                        try:
 
-                        continue
+                            place = int(place)
 
-                    place = racer.get("place_number")
+                            course = int(course)
 
-                    course = racer.get("course_number")
+                        except (ValueError, TypeError):
 
-                    if place is None or course is None:
+                            continue
 
-                        continue
+                        if place < 1 or place > 6:
 
-                    try:
+                            continue
 
-                        place = int(place)
+                        if course < 1 or course > 6:
 
-                        course = int(course)
+                            continue
 
-                    except (ValueError, TypeError):
+                        records.append({
 
-                        continue
+                            "日付": target_date.strftime("%Y-%m-%d"),
 
-                    # 1着～6着以外は集計しない
+                            "レース場番号": stadium_number,
 
-                    if place < 1 or place > 6:
+                            "レース番号": race_number,
 
-                        continue
+                            "選手登録番号": racer.get("number"),
 
-                    number = racer.get("number")
+                            "選手名": racer.get("name"),
 
-                    name = racer.get("name", "不明")
+                            "枠番": entry_number,
 
-                    if number is None:
+                            "コース": course,
 
-                        continue
+                            "着順": place,
 
-                    start_timing = racer.get("start_timing")
+                            "ST": racer.get("start_timing")
 
-                    try:
+                        })
 
-                        start_timing = float(start_timing)
+        progress.progress((i + 1) / days)
 
-                        if start_timing < 0:
+    progress.empty()
 
-                            start_timing = None
+    status.empty()
 
-                    except (ValueError, TypeError):
+    return records
 
-                        start_timing = None
+# --------------------------------
 
-                    records.append({
+# コース別成績を集計
 
-                        "選手登録番号": number,
-
-                        "選手名": name,
-
-                        "開催場番号": stadium_no,
-
-                        "レース番号": race_no,
-
-                        "コース": course,
-
-                        "着順": place,
-
-                        "ST": start_timing,
-
-                        "日付": target_date.strftime("%Y-%m-%d")
-
-                    })
-
-                    day_has_data = True
-
-        if day_has_data:
-
-            found_days.append(date_text)
-
-        else:
-
-            missing_days.append(date_text)
-
-    return records, found_days, missing_days
+# --------------------------------
 
 def make_statistics(records):
 
@@ -198,6 +254,28 @@ def make_statistics(records):
 
     df = pd.DataFrame(records)
 
+    df["選手登録番号"] = pd.to_numeric(
+
+        df["選手登録番号"],
+
+        errors="coerce"
+
+    )
+
+    df["ST"] = pd.to_numeric(
+
+        df["ST"],
+
+        errors="coerce"
+
+    )
+
+    df = df.dropna(
+
+        subset=["選手登録番号", "選手名", "コース", "着順"]
+
+    )
+
     grouped = df.groupby(
 
         ["選手登録番号", "選手名", "コース"]
@@ -206,37 +284,37 @@ def make_statistics(records):
 
     stats = grouped.agg(
 
-    出走数=("着順", "count"),
+        出走数=("着順", "count"),
 
-    一着数=("着順", lambda x: (x == 1).sum()),
+        一着数=("着順", lambda x: (x == 1).sum()),
 
-    二着数=("着順", lambda x: (x == 2).sum()),
+        二着数=("着順", lambda x: (x == 2).sum()),
 
-    三着数=("着順", lambda x: (x == 3).sum()),
+        三着数=("着順", lambda x: (x == 3).sum()),
 
-    ST平均=("ST", "mean")
+        ST平均=("ST", "mean")
 
-).reset_index()
+    ).reset_index()
 
     stats["2連対数"] = (
 
-    stats["一着数"] + stats["二着数"]
+        stats["一着数"] + stats["二着数"]
 
-)
+    )
 
-stats["3連対数"] = (
+    stats["3連対数"] = (
 
-    stats["一着数"]
+        stats["一着数"]
 
-    + stats["二着数"]
+        + stats["二着数"]
 
-    + stats["三着数"]
+        + stats["三着数"]
 
     )
 
     stats["1着率(%)"] = (
 
-        stats["1着数"] / stats["出走数"] * 100
+        stats["一着数"] / stats["出走数"] * 100
 
     ).round(1)
 
@@ -262,200 +340,248 @@ stats["3連対数"] = (
 
     return stats
 
+# --------------------------------
+
+# 画面：今日のレース
+
+# --------------------------------
+
+st.header("📋 今日の出走表")
+
+today_df = get_today_races()
+
+if not today_df.empty:
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+
+        "出場選手数",
+
+        len(today_df)
+
+    )
+
+    col2.metric(
+
+        "レース数",
+
+        today_df.groupby(
+
+            ["レース場番号", "レース番号"]
+
+        ).ngroups
+
+    )
+
+    col3.metric(
+
+        "開催場数",
+
+        today_df["レース場番号"].nunique()
+
+    )
+
+    stadium_options = sorted(
+
+        today_df["レース場番号"].unique(),
+
+        key=lambda x: int(x)
+
+    )
+
+    selected_stadium = st.selectbox(
+
+        "レース場番号を選択",
+
+        stadium_options
+
+    )
+
+    stadium_df = today_df[
+
+        today_df["レース場番号"] == selected_stadium
+
+    ]
+
+    race_options = sorted(
+
+        stadium_df["レース番号"].unique(),
+
+        key=lambda x: int(x)
+
+    )
+
+    selected_race = st.selectbox(
+
+        "レース番号を選択",
+
+        race_options
+
+    )
+
+    display_df = stadium_df[
+
+        stadium_df["レース番号"] == selected_race
+
+    ]
+
+    st.dataframe(
+
+        display_df,
+
+        use_container_width=True,
+
+        hide_index=True
+
+    )
+
+    csv_data = display_df.to_csv(
+
+        index=False
+
+    ).encode("utf-8-sig")
+
+    st.download_button(
+
+        "今日の出走表をCSV保存",
+
+        data=csv_data,
+
+        file_name="today_race.csv",
+
+        mime="text/csv"
+
+    )
+
+else:
+
+    st.warning("今日の出走表データを取得できませんでした。")
+
+# --------------------------------
+
+# 画面：過去の成績
+
+# --------------------------------
+
 st.divider()
 
-st.subheader("📊 過去レース成績の取得")
+st.header("📊 過去のコース別成績")
 
-st.write(
+history_days = st.selectbox(
 
-    "まずは直近7日間の確定したレース結果を取得するよ。"
+    "集計する過去の日数",
+
+    [7, 14, 30],
+
+    index=0
 
 )
 
-if st.button("過去7日間のデータを取得", type="primary"):
+if st.button("過去データを取得して集計する"):
 
-    try:
+    with st.spinner("過去のレース結果を取得中..."):
 
-        with st.spinner(
+        history_records = get_history(history_days)
 
-            "過去7日間のレース結果を取得中..."
+        if history_records:
 
-        ):
+            history_df = pd.DataFrame(
 
-            records, found_days, missing_days = get_history(7)
-
-            stats = make_statistics(records)
-
-        st.success("過去データの取得が完了したよ！")
-
-        col1, col2, col3 = st.columns(3)
-
-        col1.metric(
-
-            "取得した選手データ",
-
-            len(records)
-
-        )
-
-        col2.metric(
-
-            "データ取得日数",
-
-            len(found_days)
-
-        )
-
-        col3.metric(
-
-            "集計した選手・コース数",
-
-            len(stats)
-
-        )
-
-        if not records:
-
-            st.warning(
-
-                "集計できるデータがありませんでした。"
+                history_records
 
             )
+
+            statistics_df = make_statistics(
+
+                history_records
+
+            )
+
+            st.session_state["history_df"] = history_df
+
+            st.session_state["statistics_df"] = statistics_df
 
         else:
 
-            st.divider()
+            st.session_state["history_df"] = pd.DataFrame()
 
-            st.subheader("🏆 選手別・コース別成績")
+            st.session_state["statistics_df"] = pd.DataFrame()
 
-            st.caption(
+if "statistics_df" in st.session_state:
 
-                "コースは実際のレース結果に記録された進入コースを使用。"
+    statistics_df = st.session_state["statistics_df"]
 
-            )
+    if not statistics_df.empty:
 
-            st.dataframe(
+        st.success(
 
-                stats,
+            f"集計完了！ {len(st.session_state['history_df'])} 件の選手成績を取得したよ。"
 
-                use_container_width=True,
+        )
 
-                hide_index=True
+        st.subheader("選手別・コース別成績")
 
-            )
+        player_options = sorted(
 
-            st.download_button(
+            statistics_df["選手名"].dropna().unique()
 
-                "成績データをCSVで保存",
+        )
 
-                data=stats.to_csv(
+        selected_player = st.selectbox(
 
-                    index=False
+            "選手を選択",
 
-                ).encode("utf-8-sig"),
+            player_options
 
-                file_name="boat_race_statistics.csv",
+        )
 
-                mime="text/csv"
+        player_df = statistics_df[
 
-            )
+            statistics_df["選手名"] == selected_player
 
-            st.divider()
+        ]
 
-            st.subheader("🔎 選手を検索")
+        st.dataframe(
 
-            names = sorted(
+            player_df,
 
-                stats["選手名"].unique().tolist()
+            use_container_width=True,
 
-            )
+            hide_index=True
 
-            selected_name = st.selectbox(
+        )
 
-                "選手名を選択",
+        csv_data = statistics_df.to_csv(
 
-                names
+            index=False
 
-            )
+        ).encode("utf-8-sig")
 
-            selected = stats[
+        st.download_button(
 
-                stats["選手名"] == selected_name
+            "全選手の成績をCSV保存",
 
-            ]
+            data=csv_data,
 
-            st.write("選手のコース別成績")
+            file_name="course_statistics.csv",
 
-            st.dataframe(
+            mime="text/csv"
 
-                selected,
+        )
 
-                use_container_width=True,
+    else:
 
-                hide_index=True
+        st.warning(
 
-            )
+            "過去の結果データが見つからなかったよ。"
 
-            st.divider()
-
-            st.subheader("📅 データ取得状況")
-
-            st.write(
-
-                "取得できた日数：",
-
-                len(found_days),
-
-                "日"
-
-            )
-
-            st.write(
-
-                "データがなかった日数：",
-
-                len(missing_days),
-
-                "日"
-
-            )
-
-            if missing_days:
-
-                st.caption(
-
-                    "データがなかった日付：" +
-
-                    ", ".join(missing_days)
-
-                )
-
-    except requests.exceptions.RequestException as error:
-
-        st.error("データの取得に失敗しました。")
-
-        st.exception(error)
-
-    except Exception as error:
-
-        st.error("集計中にエラーが発生しました。")
-
-        st.exception(error)
+        )
 
 st.divider()
 
-st.subheader("🚀 今後追加する機能")
+st.caption(
 
-st.write("- 過去6か月の選手成績")
+    "データ提供：Boatrace Open API（非公式）"
 
-st.write("- 全国勝率・当地勝率")
-
-st.write("- モーター成績")
-
-st.write("- 会場別のコース傾向")
-
-st.write("- 展示タイム・スタート分析")
-
-st.write("- 3連単120通りの確率予測")
-
-st.write("- 的中率・回収率の検証")
+)
