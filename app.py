@@ -629,7 +629,9 @@ if today_df.empty:
 
     st.error("本日の出走表データを取得できなかったよ。APIの公開状況を確認して、少し時間をおいて再読み込みしてね。")
 
-    st.stop()with st.sidebar:
+    st.stop()
+
+with st.sidebar:
 
     st.header("データ設定")
 
