@@ -206,17 +206,17 @@ def make_statistics(records):
 
     stats = grouped.agg(
 
-        出走数=("着順", "count"),
+    出走数=("着順", "count"),
 
-        1着数=("着順", lambda x: (x == 1).sum()),
+    一着数=("着順", lambda x: (x == 1).sum()),
 
-        2着数=("着順", lambda x: (x == 2).sum()),
+    二着数=("着順", lambda x: (x == 2).sum()),
 
-        3着数=("着順", lambda x: (x == 3).sum()),
+    三着数=("着順", lambda x: (x == 3).sum()),
 
-        ST平均=("ST", "mean")
+    ST平均=("ST", "mean")
 
-    ).reset_index()
+).reset_index()
 
     stats["2連対数"] = (
 
