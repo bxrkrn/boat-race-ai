@@ -1,7 +1,5 @@
 import streamlit as st
 
-import pandas as pd
-
 import requests
 
 import json
@@ -32,7 +30,7 @@ def get_data():
 
         API_URL,
 
-        timeout=20,
+        timeout=30,
 
         headers={"User-Agent": "BoatRaceAI/1.0"}
 
@@ -54,45 +52,43 @@ if st.button("本日のデータを取得"):
 
         st.write("HTTPステータスコード")
 
-        st.code(str(status_code))
+        st.write(status_code)
 
         st.write("取得データの文字数")
 
         st.write(len(raw_data))
 
-        if not raw_data.strip():
+        st.subheader("取得データの確認")
 
-            st.warning("APIからデータが返ってきていません。")
+        st.text_area(
 
-        else:
+            "データの先頭500文字",
 
-            try:
+            value=raw_data[:500],
 
-                data = json.loads(raw_data)
+            height=250
 
-                st.subheader("取得データの確認")
+        )
 
-st.text_area(
+        try:
 
-    "データの先頭500文字",
+            data = json.loads(raw_data)
 
-    raw_data[:500],
+            st.write("データ形式：JSON")
 
-    height=250
+            st.write("データの種類：", type(data).__name__)
 
-                if isinstance(data, list):
+            if isinstance(data, dict):
 
-                    st.write("データ件数：", len(data))
+                st.write("項目数：", len(data))
 
-                elif isinstance(data, dict):
+            elif isinstance(data, list):
 
-                    st.write("データ項目数：", len(data))
+                st.write("データ件数：", len(data))
 
-            except json.JSONDecodeError:
+        except json.JSONDecodeError:
 
-                st.warning("取得内容はJSON形式ではありません。")
-
-                st.code(raw_data[:10000])
+            st.warning("JSON形式ではありません。")
 
     except requests.exceptions.RequestException as error:
 
