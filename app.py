@@ -1,18 +1,22 @@
+
+
 import streamlit as st
 
 import pandas as pd
 
 import requests
 
+import itertools
+
 from datetime import datetime, timedelta
 
 from zoneinfo import ZoneInfo
 
-# ==================================
+# =====================================
 
-# 基本設定
+# 競艇予想AI 基本設定
 
-# ==================================
+# =====================================
 
 st.set_page_config(
 
@@ -28,45 +32,67 @@ BASE_URL = "https://boatraceopenapi.github.io/api/v1"
 
 STADIUMS = {
 
-    1: "桐生", 2: "戸田", 3: "江戸川", 4: "平和島",
+    1: "桐生",
 
-    5: "多摩川", 6: "浜名湖", 7: "蒲郡", 8: "常滑",
+    2: "戸田",
 
-    9: "津", 10: "三国", 11: "びわこ", 12: "住之江",
+    3: "江戸川",
 
-    13: "尼崎", 14: "鳴門", 15: "丸亀", 16: "児島",
+    4: "平和島",
 
-    17: "宮島", 18: "徳山", 19: "下関", 20: "若松",
+    5: "多摩川",
 
-    21: "芦屋", 22: "福岡", 23: "唐津", 24: "大村"
+    6: "浜名湖",
+
+    7: "蒲郡",
+
+    8: "常滑",
+
+    9: "津",
+
+    10: "三国",
+
+    11: "びわこ",
+
+    12: "住之江",
+
+    13: "尼崎",
+
+    14: "鳴門",
+
+    15: "丸亀",
+
+    16: "児島",
+
+    17: "宮島",
+
+    18: "徳山",
+
+    19: "下関",
+
+    20: "若松",
+
+    21: "芦屋",
+
+    22: "福岡",
+
+    23: "唐津",
+
+    24: "大村"
 
 }
 
-TECHNIQUES = {
+TODAY = datetime.now(
 
-    1: "逃げ",
+    ZoneInfo("Asia/Tokyo")
 
-    2: "差し",
+).date()
 
-    3: "まくり",
+# =====================================
 
-    4: "まくり差し",
+# APIデータ取得
 
-    5: "抜き",
-
-    6: "恵まれ"
-
-}
-
-st.title("🚤 競艇予想AI")
-
-st.write("全国24場・選手成績・決まり手・逃げ率を分析")
-
-# ==================================
-
-# データ取得
-
-# ==================================
+# =====================================
 
 @st.cache_data(ttl=600)
 
@@ -74,11 +100,15 @@ def get_json(url):
 
     try:
 
-        response = requests.get(url, timeout=30)
+        response = requests.get(
 
-        if response.status_code != 200:
+            url,
 
-            return None
+            timeout=20
+
+        )
+
+        response.raise_for_status()
 
         return response.json()
 
@@ -86,47 +116,41 @@ def get_json(url):
 
         return None
 
-def to_int(value):
-
-    try:
-
-        return int(value)
-
-    except (ValueError, TypeError):
-
-        return None
-
-def to_float(value):
-
-    try:
-
-        return float(value)
-
-    except (ValueError, TypeError):
-
-        return None
-
 def stadium_name(number):
 
-    number = to_int(number)
+    try:
 
-    return STADIUMS.get(number, f"不明({number})")
+        return STADIUMS.get(
 
-# ==================================
+            int(number),
 
-# 今日の出走表
+            str(number)
 
-# ==================================
+        )
+
+    except Exception:
+
+        return str(number)
+
+# =====================================
+
+# 本日の出走表
+
+# =====================================
+
+@st.cache_data(ttl=300)
 
 def get_today_races():
 
-    data = get_json(f"{BASE_URL}/today.json")
+    data = get_json(
+
+        BASE_URL + "/today.json"
+
+    )
 
     if not data:
 
         return pd.DataFrame()
-
-    records = []
 
     stadiums = (
 
@@ -136,44 +160,61 @@ def get_today_races():
 
     )
 
+    records = []
+
     for stadium_number, stadium in stadiums.items():
 
-        races = stadium.get("races", {})
+        races = stadium.get("races") or {}
 
         for race_number, race in races.items():
-　　　　　　　　racers = race.get("racers") or {}
+
+            racers = race.get("racers") or {}
 
             preview = race.get("preview") or {}
 
-            preview_racers = preview.get("racers") or {}
+            preview_racers = (
 
-            race_key = (
-
-                int(stadium_number),
-
-                int(race_number)
+                preview.get("racers") or {}
 
             )
-
-            race_objects[race_key] = race
 
             for entry_number, racer in racers.items():
 
                 preview_racer = (
 
-                    preview_racers.get(str(entry_number)) or {}
+                    preview_racers.get(
+
+                        str(entry_number)
+
+                    ) or {}
 
                 )
 
                 records.append({
 
-                    "レース場": stadium_name(stadium_number),
+                    "レース場": stadium_name(
 
-                    "レース場番号": int(stadium_number),
+                        stadium_number
 
-                    "レース番号": int(race_number),
+                    ),
 
-                    "枠番": int(entry_number),
+                    "レース場番号": int(
+
+                        stadium_number
+
+                    ),
+
+                    "レース番号": int(
+
+                        race_number
+
+                    ),
+
+                    "枠番": int(
+
+                        entry_number
+
+                    ),
 
                     "選手名": racer.get("name"),
 
@@ -181,722 +222,574 @@ def get_today_races():
 
                     "級別": racer.get("rank_number"),
 
-                    "全国勝率": racer.get("national_win_rate"),
+                    "全国勝率": racer.get(
 
-                    "全国2連対率": racer.get("national_top_2_percent"),
+                        "national_win_rate"
 
-                    "全国3連対率": racer.get("national_top_3_percent"),
+                    ),
 
-                    "当地勝率": racer.get("local_win_rate"),
+                    "全国2連対率": racer.get(
 
-                    "当地2連対率": racer.get("local_top_2_percent"),
+                        "national_top_2_percent"
 
-                    "モーター2連対率": racer.get("motor_top_2_percent"),
+                    ),
 
-                    "平均ST": racer.get("average_start_timing"),
+                    "全国3連対率": racer.get(
 
-                    "展示タイム": preview_racer.get("exhibition_time"),
+                        "national_top_3_percent"
 
-                    "展示ST": preview_racer.get("start_timing"),
+                    ),
 
-                    "進入コース": preview_racer.get("course_number")
+                    "当地勝率": racer.get(
+
+                        "local_win_rate"
+
+                    ),
+
+                    "モーター2連対率": racer.get(
+
+                        "motor_top_2_percent"
+
+                    ),
+
+                    "展示タイム": preview_racer.get(
+
+                        "exhibition_time"
+
+                    ),
+
+                    "展示ST": preview_racer.get(
+
+                        "start_timing"
+
+                    ),
+
+                    "進入コース": preview_racer.get(
+
+                        "course_number"
+
+                    )
 
                 })
-            
+
     return pd.DataFrame(records)
 
-# ==================================
+# =====================================
 
-# 過去データ取得
+# 過去レースデータ
 
-# ==================================
+# =====================================
+
+@st.cache_data(ttl=3600)
 
 def get_history(days):
 
     records = []
 
-    race_records = []
+    for offset in range(1, days + 1):
 
-    today = datetime.now(
+        target_date = (
 
-        ZoneInfo("Asia/Tokyo")
+            TODAY - timedelta(days=offset)
 
-    ).date()
+        )
 
-    progress = st.progress(0)
+        date_text = target_date.strftime(
 
-    status = st.empty()
+            "%Y%m%d"
 
-    for i in range(days):
+        )
 
-        target_date = today - timedelta(days=i + 1)
+        year_text = target_date.strftime(
 
-        date_text = target_date.strftime("%Y%m%d")
+            "%Y"
 
-        year_text = target_date.strftime("%Y")
+        )
 
-        url = f"{BASE_URL}/{year_text}/{date_text}.json"
+        url = (
 
-        status.write(
-
-            f"取得中：{target_date.strftime('%Y-%m-%d')}"
+            f"{BASE_URL}/{year_text}/{date_text}.json"
 
         )
 
         data = get_json(url)
 
-        if data:
+        if not data:
 
-            stadiums = (
+            continue
 
-                data.get("programs", {})
+        stadiums = (
 
-                .get("stadiums", {})
+            data.get("programs", {})
 
-            )
+            .get("stadiums", {})
 
-            for stadium_number, stadium in stadiums.items():
+        )
 
-                races = stadium.get("races", {})
+        for stadium_number, stadium in stadiums.items():
 
-                for race_number, race in races.items():
+            races = stadium.get("races") or {}
 
-                    result = race.get("result") or {}
+            for race_number, race in races.items():
 
-                    result_racers = result.get("racers") or {}
+                result = race.get("result") or {}
 
-                    if not result_racers:
+                racers = result.get("racers") or {}
+
+                for entry_number, racer in racers.items():
+
+                    course = racer.get(
+
+                        "course_number"
+
+                    )
+
+                    place = racer.get(
+
+                        "place_number"
+
+                    )
+
+                    if course is None or place is None:
 
                         continue
 
-                    boats = []
+                    records.append({
 
-                    for entry_number, racer in result_racers.items():
+                        "日付": date_text,
 
-                        course = to_int(racer.get("course_number"))
+                        "レース場": stadium_name(
 
-                        place = to_int(racer.get("place_number"))
-
-                        if course is None or place is None:
-
-                            continue
-
-                        if course < 1 or course > 6:
-
-                            continue
-
-                        if place < 1 or place > 6:
-
-                            continue
-
-                        st_value = to_float(
-
-                            racer.get("start_timing")
-
-                        )
-
-                        boat = {
-
-                            "枠番": to_int(entry_number),
-
-                            "コース": course,
-
-                            "着順": place,
-
-                            "選手名": racer.get("name"),
-
-                            "登録番号": racer.get("number"),
-
-                            "ST": st_value
-
-                        }
-
-                        boats.append(boat)
-
-                        records.append({
-
-                            "日付": target_date.strftime("%Y-%m-%d"),
-
-                            "レース場番号": to_int(stadium_number),
-
-                            "レース場": stadium_name(stadium_number),
-
-                            "レース番号": race_number,
-
-                            "選手登録番号": racer.get("number"),
-
-                            "選手名": racer.get("name"),
-
-                            "枠番": to_int(entry_number),
-
-                            "コース": course,
-
-                            "着順": place,
-
-                            "ST": st_value
-
-                        })
-
-                    if not boats:
-
-                        continue
-
-                    technique_number = to_int(
-
-                        result.get("technique_number")
-
-                    )
-
-                    technique_name = TECHNIQUES.get(
-
-                        technique_number,
-
-                        "不明"
-
-                    )
-
-                    course1 = next(
-
-                        (b for b in boats if b["コース"] == 1),
-
-                        None
-
-                    )
-
-                    course2 = next(
-
-                        (b for b in boats if b["コース"] == 2),
-
-                        None
-
-                    )
-
-                    second = next(
-
-                        (b for b in boats if b["着順"] == 2),
-
-                        None
-
-                    )
-
-                    third = next(
-
-                        (b for b in boats if b["着順"] == 3),
-
-                        None
-
-                    )
-
-                    winner = next(
-
-                        (b for b in boats if b["着順"] == 1),
-
-                        None
-
-                    )
-
-                    # 1～6着が確認できるレースだけを集計
-
-                    race_records.append({
-
-                        "日付": target_date.strftime("%Y-%m-%d"),
-
-                        "レース場番号": to_int(stadium_number),
-
-                        "レース場": stadium_name(stadium_number),
-
-                        "レース番号": race_number,
-
-                        "決まり手番号": technique_number,
-
-                        "決まり手": technique_name,
-
-                        "1コース選手": (
-
-                            course1["選手名"] if course1 else None
+                            stadium_number
 
                         ),
 
-                        "1コース登録番号": (
+                        "レース場番号": int(
 
-                            course1["登録番号"] if course1 else None
-
-                        ),
-
-                        "1コース着順": (
-
-                            course1["着順"] if course1 else None
+                            stadium_number
 
                         ),
 
-                        "2コース選手": (
+                        "レース番号": int(
 
-                            course2["選手名"] if course2 else None
-
-                        ),
-
-                        "2コース登録番号": (
-
-                            course2["登録番号"] if course2 else None
+                            race_number
 
                         ),
 
-                        "1着コース": (
+                        "枠番": entry_number,
 
-                            winner["コース"] if winner else None
+                        "コース": course,
 
-                        ),
+                        "登録番号": racer.get(
 
-                        "2着コース": (
-
-                            second["コース"] if second else None
+                            "number"
 
                         ),
 
-                        "3着コース": (
+                        "選手名": racer.get(
 
-                            third["コース"] if third else None
+                            "name"
+
+                        ),
+
+                        "着順": place,
+
+                        "ST": racer.get(
+
+                            "start_timing"
 
                         )
 
                     })
 
-        progress.progress((i + 1) / days)
+    return pd.DataFrame(records)
+    
+    
 
-    progress.empty()
+# =====================================
 
-    status.empty()
+# 選手成績分析
 
-    return records, race_records
+# =====================================
 
-# ==================================
+def make_statistics(history_df):
 
-# 選手別・コース別成績
-
-# ==================================
-
-def make_statistics(records):
-
-    if not records:
+    if history_df.empty:
 
         return pd.DataFrame()
 
-    df = pd.DataFrame(records)
+    df = history_df.copy()
 
-    df["選手登録番号"] = pd.to_numeric(
+    df["着順"] = pd.to_numeric(
 
-        df["選手登録番号"], errors="coerce"
+        df["着順"],
+
+        errors="coerce"
+
+    )
+
+    df["コース"] = pd.to_numeric(
+
+        df["コース"],
+
+        errors="coerce"
 
     )
 
     df["ST"] = pd.to_numeric(
 
-        df["ST"], errors="coerce"
+        df["ST"],
+
+        errors="coerce"
 
     )
 
-    df = df.dropna(
+    stats = df.groupby(
 
-        subset=["選手登録番号", "選手名", "コース", "着順"]
-
-    )
-
-    grouped = df.groupby(
-
-        ["選手登録番号", "選手名", "コース"]
-
-    )
-
-    stats = grouped.agg(
-
-        出走数=("着順", "count"),
-
-        一着数=("着順", lambda x: (x == 1).sum()),
-
-        二着数=("着順", lambda x: (x == 2).sum()),
-
-        三着数=("着順", lambda x: (x == 3).sum()),
-
-        ST平均=("ST", "mean")
-
-    ).reset_index()
-
-    stats["2連対数"] = stats["一着数"] + stats["二着数"]
-
-    stats["3連対数"] = (
-
-        stats["一着数"] + stats["二着数"] + stats["三着数"]
-
-    )
-
-    stats["1着率(%)"] = (
-
-        stats["一着数"] / stats["出走数"] * 100
-
-    ).round(1)
-
-    stats["2連対率(%)"] = (
-
-        stats["2連対数"] / stats["出走数"] * 100
-
-    ).round(1)
-
-    stats["3連対率(%)"] = (
-
-        stats["3連対数"] / stats["出走数"] * 100
-
-    ).round(1)
-
-    stats["ST平均"] = stats["ST平均"].round(3)
-
-    return stats.sort_values(
-
-        ["選手登録番号", "コース"]
-
-    )
-
-# ==================================
-
-# 選手別・決まり手集計
-
-# ==================================
-
-def make_player_techniques(records):
-
-    if not records:
-
-        return pd.DataFrame()
-
-    df = pd.DataFrame(records)
-
-    winners = df[
-
-        (df["着順"] == 1)
-
-    ].copy()
-
-    if winners.empty:
-
-        return pd.DataFrame()
-
-    result = pd.crosstab(
-
-        [winners["選手登録番号"], winners["選手名"]],
-
-        winners["コース"]
-
-    ).reset_index()
-
-    # 1着になったコースの集計
-
-    result = result.rename(
-
-        columns={
-
-            1: "1コース1着数",
-
-            2: "2コース1着数",
-
-            3: "3コース1着数",
-
-            4: "4コース1着数",
-
-            5: "5コース1着数",
-
-            6: "6コース1着数"
-
-        }
-
-    )
-
-    return result
-
-def make_technique_table(race_records):
-
-    if not race_records:
-
-        return pd.DataFrame()
-
-    df = pd.DataFrame(race_records)
-
-    df = df[df["決まり手"].isin(TECHNIQUES.values())]
-
-    if df.empty:
-
-        return pd.DataFrame()
-
-    result = pd.crosstab(
-
-        df["レース場"],
-
-        df["決まり手"]
-
-    ).reset_index()
-
-    for name in TECHNIQUES.values():
-
-        if name not in result.columns:
-
-            result[name] = 0
-
-    return result
-
-# ==================================
-
-# レース場別・逃げ率と逃がし率
-
-# ==================================
-
-def make_stadium_escape(race_records):
-
-    if not race_records:
-
-        return pd.DataFrame()
-
-    df = pd.DataFrame(race_records)
-
-    rows = []
-
-    for stadium, group in df.groupby("レース場"):
-
-        # 1コース艇と2コース艇が確認できるレース
-
-        valid = group.dropna(
-
-            subset=["1コース着順", "1コース選手", "2コース選手"]
-
-        )
-
-        if valid.empty:
-
-            continue
-
-        # 1コースから逃げて1着になった回数
-
-        escaped = valid[
-
-            (valid["1コース着順"] == 1)
-
-            & (valid["決まり手"] == "逃げ")
-
-        ]
-
-        # 1コース逃げ率
-
-        escape_rate = (
-
-            len(escaped) / len(valid) * 100
-
-        )
-
-        # 2コース逃がし率
-
-        let_escape_rate = (
-
-            len(escaped) / len(valid) * 100
-
-        )
-
-        # 1コース1着率も別に計算
-
-        first_win_rate = (
-
-            (valid["1コース着順"] == 1).sum()
-
-            / len(valid) * 100
-
-        )
-
-        rows.append({
-
-            "レース場": stadium,
-
-            "対象レース数": len(valid),
-
-            "1コース逃げ数": len(escaped),
-
-            "1コース逃げ率(%)": round(escape_rate, 1),
-
-            "1コース1着率(%)": round(first_win_rate, 1),
-
-            "2コース逃がし率(%)": round(let_escape_rate, 1)
-
-        })
-
-    return pd.DataFrame(rows)
-
-# ==================================
-
-# 選手別・2コース逃がし率
-
-# ==================================
-
-def make_player_let_escape(race_records):
-
-    if not race_records:
-
-        return pd.DataFrame()
-
-    df = pd.DataFrame(race_records)
-
-    valid = df.dropna(
-
-        subset=[
-
-            "2コース登録番号",
-
-            "2コース選手",
-
-            "1コース着順"
-
-        ]
-
-    ).copy()
-
-    if valid.empty:
-
-        return pd.DataFrame()
-
-    valid["逃がした"] = (
-
-        (valid["1コース着順"] == 1)
-
-        & (valid["決まり手"] == "逃げ")
-
-    ).astype(int)
-
-    result = valid.groupby(
-
-        ["2コース登録番号", "2コース選手"]
+        ["登録番号", "選手名", "コース"]
 
     ).agg(
 
-        出走数=("逃がした", "count"),
+        出走数=("着順", "count"),
 
-        逃がし数=("逃がした", "sum")
+        1着数=("着順", lambda x: (x == 1).sum()),
+
+        2着数=("着順", lambda x: (x == 2).sum()),
+
+        3着数=("着順", lambda x: (x == 3).sum()),
+
+        平均ST=("ST", "mean")
 
     ).reset_index()
 
-    result["2コース逃がし率(%)"] = (
+    stats["1着率(%)"] = (
 
-        result["逃がし数"]
-
-        / result["出走数"] * 100
-
-    ).round(1)
-
-    return result.sort_values(
-
-        "2コース逃がし率(%)",
-
-        ascending=False
+        stats["1着数"] / stats["出走数"] * 100
 
     )
 
-def make_after_escape(race_records):
+    stats["2連対率(%)"] = (
 
-    if not race_records:
+        (stats["1着数"] + stats["2着数"])
+
+        / stats["出走数"] * 100
+
+    )
+
+    stats["3連対率(%)"] = (
+
+        (
+
+            stats["1着数"]
+
+            + stats["2着数"]
+
+            + stats["3着数"]
+
+        )
+
+        / stats["出走数"] * 100
+
+    )
+
+    return stats.round(2)
+
+# =====================================
+
+# 会場別1コース逃げ分析
+
+# =====================================
+
+def make_stadium_escape(history_df):
+
+    if history_df.empty:
 
         return pd.DataFrame()
 
-    df = pd.DataFrame(race_records)
+    df = history_df.copy()
 
-    escaped = df[
+    df["コース"] = pd.to_numeric(
 
-        (df["1コース着順"] == 1)
+        df["コース"],
 
-        & (df["決まり手"] == "逃げ")
+        errors="coerce"
 
-    ].copy()
+    )
 
-    if escaped.empty:
+    df["着順"] = pd.to_numeric(
+
+        df["着順"],
+
+        errors="coerce"
+
+    )
+
+    course1 = df[
+
+        df["コース"] == 1
+
+    ]
+
+    result = course1.groupby(
+
+        "レース場"
+
+    ).agg(
+
+        出走数=("着順", "count"),
+
+        1コース1着数=(
+
+            "着順",
+
+            lambda x: (x == 1).sum()
+
+        )
+
+    ).reset_index()
+
+    result["1コース逃げ率(%)"] = (
+
+        result["1コース1着数"]
+
+        / result["出走数"] * 100
+
+    )
+
+    result["2コース逃がし率(%)"] = (
+
+        result["1コース1着数"]
+
+        / result["出走数"] * 100
+
+    )
+
+    return result.round(2)
+
+# =====================================
+
+# 1コース逃げ後の2着・3着分析
+
+# =====================================
+
+def make_after_escape(history_df):
+
+    if history_df.empty:
 
         return pd.DataFrame()
 
-    rows = []
+    df = history_df.copy()
 
-    for course in range(1, 7):
+    df["コース"] = pd.to_numeric(
 
-        second_count = (
+        df["コース"],
 
-            escaped["2着コース"] == course
+        errors="coerce"
 
-        ).sum()
+    )
 
-        third_count = (
+    df["着順"] = pd.to_numeric(
 
-            escaped["3着コース"] == course
+        df["着順"],
 
-        ).sum()
+        errors="coerce"
 
-        total = len(escaped)
+    )
 
-        rows.append({
+    course1 = df[
 
-            "コース": course,
+        (df["コース"] == 1)
 
-            "2着回数": int(second_count),
+        & (df["着順"] == 1)
 
-            "2着率(%)": round(second_count / total * 100, 1),
+    ]
 
-            "3着回数": int(third_count),
+    winners = course1[
 
-            "3着率(%)": round(third_count / total * 100, 1)
+        ["日付", "レース場番号", "レース番号"]
 
-        })
+    ].drop_duplicates()
 
-    return pd.DataFrame(rows)
+    merged = df.merge(
 
+        winners,
 
-# ==================================
+        on=[
 
-# 予想エンジン
+            "日付",
 
-# ==================================
+            "レース場番号",
 
+            "レース番号"
 
+        ],
 
-def make_race_prediction(race_df, stats_df, after_df):
+        how="inner"
+
+    )
+
+    merged = merged[
+
+        merged["コース"] != 1
+
+    ]
+
+    if merged.empty:
+
+        return pd.DataFrame()
+
+    result = merged.groupby(
+
+        ["レース場", "コース"]
+
+    ).agg(
+
+        出現数=("着順", "count"),
+
+        2着数=(
+
+            "着順",
+
+            lambda x: (x == 2).sum()
+
+        ),
+
+        3着数=(
+
+            "着順",
+
+            lambda x: (x == 3).sum()
+
+        )
+
+    ).reset_index()
+
+    result["2着率(%)"] = (
+
+        result["2着数"]
+
+        / result["出現数"] * 100
+
+    )
+
+    result["3着率(%)"] = (
+
+        result["3着数"]
+
+        / result["出現数"] * 100
+
+    )
+
+    return result.round(2)
+
+# =====================================
+
+# 数値変換
+
+# =====================================
+
+def safe_number(value, default=0):
+
+    try:
+
+        if value is None or pd.isna(value):
+
+            return default
+
+        return float(value)
+
+    except (ValueError, TypeError):
+
+        return default
+        
+        
+# =====================================
+
+# 競艇予想エンジン
+
+# =====================================
+
+def make_race_prediction(
+
+    race_df,
+
+    stats_df,
+
+    after_escape_df,
+
+    stadium
+
+):
 
     if race_df.empty:
 
         return pd.DataFrame(), [], []
 
-    boats = []
+    racers = []
 
     for _, row in race_df.iterrows():
 
-        lane = to_int(row.get("枠番"))
+        lane = int(row["枠番"])
 
-        regno = to_int(row.get("登録番号"))
+        course = safe_number(
 
-        course = to_int(row.get("進入コース"))
+            row.get("進入コース"),
 
-        if lane is None:
+            lane
 
-            continue
+        )
 
-        # 展示進入が取れない場合は枠番を仮使用
+        course = int(course) if course else lane
 
-        if course is None or course < 1 or course > 6:
+        exhibition_time = safe_number(
 
-            course = lane
+            row.get("展示タイム"),
 
-        # 実際の進入コースで過去成績を検索
+            None
+
+        )
+
+        exhibition_st = safe_number(
+
+            row.get("展示ST"),
+
+            None
+
+        )
+
+        national = safe_number(
+
+            row.get("全国勝率"),
+
+            5
+
+        )
+
+        local = safe_number(
+
+            row.get("当地勝率"),
+
+            5
+
+        )
+
+        motor = safe_number(
+
+            row.get("モーター2連対率"),
+
+            30
+
+        )
 
         player_stats = pd.DataFrame()
 
-        if not stats_df.empty and regno is not None:
+        if not stats_df.empty:
 
             player_stats = stats_df[
 
-                (pd.to_numeric(
+                (stats_df["登録番号"].astype(str)
 
-                    stats_df["選手登録番号"],
-
-                    errors="coerce"
-
-                ) == regno)
+                 == str(row["登録番号"]))
 
                 & (stats_df["コース"] == course)
 
@@ -904,311 +797,235 @@ def make_race_prediction(race_df, stats_df, after_df):
 
         course_score = 50.0
 
-        history_count = 0
-
         if not player_stats.empty:
 
-            s = player_stats.iloc[0]
-
-            history_count = int(s["出走数"])
+            stat = player_stats.iloc[0]
 
             course_score = (
 
-                float(s["1着率(%)"]) * 0.40
+                safe_number(stat["1着率(%)"]) * 0.5
 
-                + float(s["2連対率(%)"]) * 0.30
+                + safe_number(stat["2連対率(%)"]) * 0.3
 
-                + float(s["3連対率(%)"]) * 0.15
+                + safe_number(stat["3連対率(%)"]) * 0.2
 
             )
 
-        national = to_float(row.get("全国勝率"))
+        time_score = 50.0
 
-        local = to_float(row.get("当地勝率"))
+        if exhibition_time is not None:
 
-        motor = to_float(row.get("モーター2連対率"))
+            time_score = max(
 
-        national_score = (
+                0,
 
-            min(100, max(0, national * 10))
+                min(
 
-            if national is not None else 50
+                    100,
+
+                    100 - (exhibition_time - 6.50) * 40
+
+                )
+
+            )
+
+        st_score = 50.0
+
+        if exhibition_st is not None:
+
+            if exhibition_st < 0:
+
+                st_score = 10
+
+            else:
+
+                st_score = max(
+
+                    0,
+
+                    min(
+
+                        100,
+
+                        100 - abs(exhibition_st - 0.12) * 250
+
+                    )
+
+                )
+
+        national_score = max(
+
+            0,
+
+            min(100, national * 12)
 
         )
 
-        local_score = (
+        local_score = max(
 
-            min(100, max(0, local * 10))
+            0,
 
-            if local is not None else 50
-
-        )
-
-        motor_score = (
-
-            min(100, max(0, motor))
-
-            if motor is not None else 50
+            min(100, local * 12)
 
         )
 
-        exhibition = to_float(row.get("展示タイム"))
+        motor_score = max(
 
-        exhibition_st = to_float(row.get("展示ST"))
+            0,
 
-        boats.append({
+            min(100, motor)
+
+        )
+
+        score = (
+
+            course_score * 0.30
+
+            + time_score * 0.20
+
+            + st_score * 0.15
+
+            + national_score * 0.10
+
+            + local_score * 0.05
+
+            + motor_score * 0.20
+
+        )
+
+        racers.append({
 
             "枠番": lane,
 
             "進入コース": course,
 
-            "選手名": row.get("選手名"),
+            "選手名": row["選手名"],
 
-            "登録番号": regno,
+            "展示タイム": exhibition_time,
 
-            "コース別出走数": history_count,
+            "展示ST": exhibition_st,
 
-            "コース別評価": course_score,
+            "コース成績評価": round(
 
-            "全国勝率評価": national_score,
+                course_score, 1
 
-            "当地勝率評価": local_score,
+            ),
 
-            "モーター評価": motor_score,
+            "評価スコア": round(
 
-            "展示タイム": exhibition,
+                score, 2
 
-            "展示ST": exhibition_st
+            )
 
         })
 
-    if not boats:
+    ranking = pd.DataFrame(
 
-        return pd.DataFrame(), [], []
+        racers
 
-    # 展示タイムは小さいほど高評価
+    ).sort_values(
 
-    times = [
-
-        b["展示タイム"]
-
-        for b in boats
-
-        if b["展示タイム"] is not None
-
-    ]
-
-    if times:
-
-        fastest = min(times)
-
-        slowest = max(times)
-
-        for b in boats:
-
-            t = b["展示タイム"]
-
-            if t is None:
-
-                b["展示タイム評価"] = 50
-
-            elif slowest == fastest:
-
-                b["展示タイム評価"] = 50
-
-            else:
-
-                b["展示タイム評価"] = (
-
-                    100 - (t - fastest)
-
-                    / (slowest - fastest) * 100
-
-                )
-
-    else:
-
-        for b in boats:
-
-            b["展示タイム評価"] = 50
-
-    # 展示STは小さいほど高評価
-
-    valid_st = [
-
-        b["展示ST"]
-
-        for b in boats
-
-        if b["展示ST"] is not None
-
-        and b["展示ST"] >= 0
-
-    ]
-
-    if valid_st:
-
-        best_st = min(valid_st)
-
-        worst_st = max(valid_st)
-
-        for b in boats:
-
-            st_value = b["展示ST"]
-
-            if st_value is None:
-
-                b["展示ST評価"] = 50
-
-            elif st_value < 0:
-
-                b["展示ST評価"] = 0
-
-            elif worst_st == best_st:
-
-                b["展示ST評価"] = 50
-
-            else:
-
-                b["展示ST評価"] = (
-
-                    100 - (st_value - best_st)
-
-                    / (worst_st - best_st) * 100
-
-                )
-
-    else:
-
-        for b in boats:
-
-            b["展示ST評価"] = 50
-
-    # 総合スコア
-
-    for b in boats:
-
-        b["総合スコア"] = round(
-
-            b["コース別評価"] * 0.35
-
-            + b["展示タイム評価"] * 0.25
-
-            + b["展示ST評価"] * 0.15
-
-            + b["全国勝率評価"] * 0.10
-
-            + b["当地勝率評価"] * 0.05
-
-            + b["モーター評価"] * 0.10,
-
-            1
-
-        )
-
-    ranking = pd.DataFrame(boats).sort_values(
-
-        "総合スコア",
+        "評価スコア",
 
         ascending=False
 
     ).reset_index(drop=True)
 
-    # 枠番ごとの評価と実際の進入コース
+    score_by_lane = {
 
-    score_map = {
+        int(row["枠番"]): float(row["評価スコア"])
 
-        int(b["枠番"]): float(b["総合スコア"])
-
-        for b in boats
+        for _, row in ranking.iterrows()
 
     }
 
-    course_map = {
-
-        int(b["枠番"]): int(b["進入コース"])
-
-        for b in boats
-
-    }
-
-    import itertools
+    lanes = list(score_by_lane.keys())
 
     combinations = []
 
-    after_map = {}
-
-    if after_df is not None and not after_df.empty:
-
-        for _, row in after_df.iterrows():
-
-            c = int(row["コース"])
-
-            after_map[c] = {
-
-                "second": float(row["2着率(%)"]),
-
-                "third": float(row["3着率(%)"])
-
-            }
-
-    for combo in itertools.permutations(score_map.keys(), 3):
+    for combo in itertools.permutations(lanes, 3):
 
         first, second, third = combo
 
         score = (
 
-            score_map[first] * 0.50
+            score_by_lane[first] * 0.50
 
-            + score_map[second] * 0.30
+            + score_by_lane[second] * 0.30
 
-            + score_map[third] * 0.20
+            + score_by_lane[third] * 0.20
 
         )
 
-        # 1着艇が実際に1コース進入の場合だけ逃げ後傾向を加味
+        if first == 1 and not after_escape_df.empty:
 
-        if course_map[first] == 1:
+            venue_data = after_escape_df[
 
-            second_course = course_map[second]
+                after_escape_df["レース場"] == stadium
 
-            third_course = course_map[third]
+            ]
 
-            if second_course in after_map:
+            for target_lane, weight, column in [
 
-                score += (
+                (second, 0.10, "2着率(%)"),
 
-                    after_map[second_course]["second"] * 0.08
+                (third, 0.05, "3着率(%)")
 
-                )
+            ]:
 
-            if third_course in after_map:
+                course_data = venue_data[
 
-                score += (
+                    venue_data["コース"] == target_lane
 
-                    after_map[third_course]["third"] * 0.05
+                ]
 
-                )
+                if not course_data.empty:
+
+                    score += (
+
+                        safe_number(
+
+                            course_data.iloc[0][column]
+
+                        ) * weight
+
+                    )
 
         combinations.append({
 
-            "買い目": f"{first}-{second}-{third}",
+            "買い目": (
+
+                f"{first}-{second}-{third}"
+
+            ),
 
             "評価スコア": round(score, 2)
 
         })
 
-    combo_df = pd.DataFrame(combinations).sort_values(
+    combo_df = pd.DataFrame(
+
+        combinations
+
+    ).sort_values(
 
         "評価スコア",
 
         ascending=False
 
-    ).reset_index(drop=True)
+    )
 
-    main_bets = combo_df.head(8)["買い目"].tolist()
+    main_bets = combo_df.head(8)[
 
-    top_boat = int(ranking.iloc[0]["枠番"])
+        "買い目"
+
+    ].tolist()
+
+    top_boat = int(
+
+        ranking.iloc[0]["枠番"]
+
+    )
 
     upset_df = combo_df[
 
@@ -1220,94 +1037,148 @@ def make_race_prediction(race_df, stats_df, after_df):
 
     ]
 
-    upset_bets = upset_df.head(5)["買い目"].tolist()
+    upset_bets = upset_df.head(5)[
+
+        "買い目"
+
+    ].tolist()
 
     return ranking, main_bets, upset_bets
+    
 
-            "評価スコア": round(score, 2)
+# =====================================
 
-        })
+# アプリ画面
 
-    combo_df = pd.DataFrame(combinations).sort_values(
+# =====================================
 
-        "評価スコア",
+st.title("🚤 競艇予想AI")
 
-        ascending=False
+st.caption("全国24場対応・データ分析型予想システム")
 
-    ).reset_index(drop=True)
+if st.button("🔄 データを更新"):
 
-    # 本線：評価上位8点
+    st.cache_data.clear()
 
-    main_bets = combo_df.head(8)["買い目"].tolist()
+    st.rerun()
 
-    # 穴：1番人気評価以外の1着候補を含む組み合わせ
+# =====================================
 
-    top_boat = int(ranking.iloc[0]["枠番"])
+# 本日の出走データ
 
-    upset_df = combo_df[
+# =====================================
 
-        combo_df["買い目"].apply(
+with st.spinner("本日のレース情報を取得中..."):
 
-            lambda x: int(x.split("-")[0]) != top_boat
+    today_df = get_today_races()
 
-        )
+if today_df.empty:
 
-    ]
+    st.error(
 
-    upset_bets = upset_df.head(5)["買い目"].tolist()
-
-    return ranking, main_bets, upset_bets
-# ==================================
-
-# 今日の出走表
-
-# ==================================
-
-st.header("📋 今日の出走表")
-
-today_df = get_today_races()
-
-if not today_df.empty:
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("出場選手数", len(today_df))
-
-    col2.metric(
-
-        "レース数",
-
-        today_df.groupby(
-
-            ["レース場番号", "レース番号"]
-
-        ).ngroups
+        "本日の出走データを取得できなかったよ。"
 
     )
 
-    col3.metric(
+    st.stop()
 
-        "開催場数",
+st.success(
 
-        today_df["レース場番号"].nunique()
+    f"本日の出走データ：{len(today_df)}艇"
+
+)
+
+# =====================================
+
+# サイドバー設定
+
+# =====================================
+
+with st.sidebar:
+
+    st.header("分析設定")
+
+    history_days = st.selectbox(
+
+        "過去データの期間",
+
+        [7, 14, 30],
+
+        index=2
 
     )
+
+# =====================================
+
+# 過去データ分析
+
+# =====================================
+
+with st.spinner("過去のレースデータを分析中..."):
+
+    history_df = get_history(history_days)
+
+stats_df = make_statistics(
+
+    history_df
+
+)
+
+escape_df = make_stadium_escape(
+
+    history_df
+
+)
+
+after_escape_df = make_after_escape(
+
+    history_df
+
+)
+
+# =====================================
+
+# タブ作成
+
+# =====================================
+
+tab1, tab2, tab3, tab4 = st.tabs([
+
+    "レース予想",
+
+    "選手成績",
+
+    "会場分析",
+
+    "データ確認"
+
+])
+
+# =====================================
+
+# タブ1：レース予想
+
+# =====================================
+
+with tab1:
+
+    st.header("レースを選択")
 
     stadium_options = sorted(
 
-        today_df["レース場"].dropna().unique()
+        today_df["レース場"].dropna().unique().tolist()
 
     )
 
     selected_stadium = st.selectbox(
 
-        "競艇場を選択",
+        "レース場",
 
         stadium_options
 
     )
 
-    stadium_df = today_df[
+    stadium_races = today_df[
 
         today_df["レース場"] == selected_stadium
 
@@ -1315,29 +1186,55 @@ if not today_df.empty:
 
     race_options = sorted(
 
-        stadium_df["レース番号"].unique(),
-
-        key=lambda x: int(x)
+        stadium_races["レース番号"].unique().tolist()
 
     )
 
     selected_race = st.selectbox(
 
-        "レース番号を選択",
+        "レース番号",
 
         race_options
 
     )
 
-    display_df = stadium_df[
+    race_df = stadium_races[
 
-        stadium_df["レース番号"] == selected_race
+        stadium_races["レース番号"] == selected_race
+
+    ].copy()
+
+    st.subheader(
+
+        f"{selected_stadium} {selected_race}R 出走表"
+
+    )
+
+    display_columns = [
+
+        "枠番",
+
+        "選手名",
+
+        "級別",
+
+        "全国勝率",
+
+        "当地勝率",
+
+        "モーター2連対率",
+
+        "展示タイム",
+
+        "展示ST",
+
+        "進入コース"
 
     ]
 
     st.dataframe(
 
-        display_df,
+        race_df[display_columns],
 
         use_container_width=True,
 
@@ -1345,239 +1242,179 @@ if not today_df.empty:
 
     )
 
-    st.download_button(
+    if st.button("🔮 このレースを予想する"):
 
-        "今日の出走表をCSV保存",
+        ranking, main_bets, upset_bets = (
 
-        data=display_df.to_csv(
+            make_race_prediction(
 
-            index=False
+                race_df,
 
-        ).encode("utf-8-sig"),
+                stats_df,
 
-        file_name="today_race.csv",
+                after_escape_df,
 
-        mime="text/csv"
+                selected_stadium
 
-    )
-
-else:
-
-    st.warning("今日の出走表を取得できませんでした。")
-
-# ==================================
-
-# 過去データ分析
-
-# ==================================
-
-st.divider()
-
-st.header("📊 過去の成績分析")
-
-history_days = st.selectbox(
-
-    "集計する過去の日数",
-
-    [7, 14, 30],
-
-    index=2
-
-)
-
-if st.button("過去データを取得して集計する"):
-
-    with st.spinner("過去のレース結果を取得中..."):
-
-        history_records, race_records = get_history(
-
-            history_days
+            )
 
         )
 
-        st.session_state["history_records"] = history_records
+        st.session_state["ranking"] = ranking
 
-        st.session_state["race_records"] = race_records
+        st.session_state["main_bets"] = main_bets
 
-        st.session_state["statistics_df"] = make_statistics(
+        st.session_state["upset_bets"] = upset_bets
 
-            history_records
+        st.session_state["predicted_race"] = (
 
-        )
+            selected_stadium,
 
-        st.session_state["technique_df"] = make_technique_table(
-
-            race_records
+            selected_race
 
         )
 
-        st.session_state["escape_df"] = make_stadium_escape(
+    if "ranking" in st.session_state:
 
-            race_records
+        if st.session_state.get(
 
-        )
+            "predicted_race"
 
-        st.session_state["player_escape_df"] = make_player_let_escape(
+        ) == (
 
-            race_records
+            selected_stadium,
 
-        )
+            selected_race
 
-        st.session_state["after_escape_df"] = make_after_escape(
+        ):
 
-            race_records
+            st.divider()
 
-        )
+            st.subheader("🏆 選手評価ランキング")
 
-# ==================================
+            st.dataframe(
 
-# 取得結果
+                st.session_state["ranking"],
 
-# ==================================
+                use_container_width=True,
 
-if "history_records" in st.session_state:
+                hide_index=True
 
-    history_records = st.session_state["history_records"]
+            )
 
-    race_records = st.session_state["race_records"]
+            st.subheader("🎯 本線3連単")
 
-    st.success(
+            for bet in st.session_state["main_bets"]:
 
-        f"選手の出走記録：{len(history_records):,}件"
+                st.write(f"・{bet}")
 
-    )
+            st.subheader("💥 穴狙い3連単")
 
-    st.write(
+            for bet in st.session_state["upset_bets"]:
 
-        f"集計できたレース数：{len(race_records):,}レース"
+                st.write(f"・{bet}")
 
-    )
+            st.info(
 
-# ==================================
+                "評価スコアは独自の計算値で、"
 
-# 選手別コース成績
+                "的中確率そのものではないよ。"
 
-# ==================================
+            )
 
-if "statistics_df" in st.session_state:
+# =====================================
 
-    stats = st.session_state["statistics_df"]
+# タブ2：選手成績
 
-    st.divider()
+# =====================================
 
-    st.header("🏁 選手別・コース別成績")
+with tab2:
 
-    if not stats.empty:
+    st.header("選手のコース別成績")
 
-        players = sorted(
+    if stats_df.empty:
 
-            stats["選手名"].dropna().unique()
+        st.warning(
 
-        )
-
-        player = st.selectbox(
-
-            "選手を選択",
-
-            players,
-
-            key="stats_player"
-
-        )
-
-        player_stats = stats[
-
-            stats["選手名"] == player
-
-        ]
-
-        st.dataframe(
-
-            player_stats,
-
-            use_container_width=True,
-
-            hide_index=True
-
-        )
-
-        st.download_button(
-
-            "全選手の成績をCSV保存",
-
-            data=stats.to_csv(
-
-                index=False
-
-            ).encode("utf-8-sig"),
-
-            file_name="course_statistics.csv",
-
-            mime="text/csv"
-
-        )
-
-# ==================================
-
-# 決まり手分析
-
-# ==================================
-
-if "technique_df" in st.session_state:
-
-    st.divider()
-
-    st.header("🎯 レース場別・決まり手分析")
-
-    technique_df = st.session_state["technique_df"]
-
-    if not technique_df.empty:
-
-        st.dataframe(
-
-            technique_df,
-
-            use_container_width=True,
-
-            hide_index=True
-
-        )
-
-        st.download_button(
-
-            "決まり手データをCSV保存",
-
-            data=technique_df.to_csv(
-
-                index=False
-
-            ).encode("utf-8-sig"),
-
-            file_name="technique_statistics.csv",
-
-            mime="text/csv"
+            "過去データがまだないよ。"
 
         )
 
     else:
 
-        st.info("決まり手データがありません。")
+        player_names = sorted(
 
-# ==================================
+            stats_df["選手名"].dropna().unique().tolist()
 
-# 逃げ率・逃がし率
+        )
 
-# ==================================
+        selected_player = st.selectbox(
 
-if "escape_df" in st.session_state:
+            "選手を選択",
 
-    st.divider()
+            player_names
 
-    st.header("🔥 競艇場別・逃げ率と逃がし率")
+        )
 
-    escape_df = st.session_state["escape_df"]
+        player_df = stats_df[
 
-    if not escape_df.empty:
+            stats_df["選手名"] == selected_player
+
+        ]
+
+        st.dataframe(
+
+            player_df,
+
+            use_container_width=True,
+
+            hide_index=True
+
+        )
+
+        csv = player_df.to_csv(
+
+            index=False
+
+        ).encode("utf-8-sig")
+
+        st.download_button(
+
+            "選手成績CSVをダウンロード",
+
+            csv,
+
+            file_name="player_statistics.csv",
+
+            mime="text/csv"
+
+        )
+
+# =====================================
+
+# タブ3：会場分析
+
+# =====================================
+
+with tab3:
+
+    st.header("会場別分析")
+
+    st.subheader(
+
+        "1コース逃げ率・2コース逃がし率"
+
+    )
+
+    if escape_df.empty:
+
+        st.warning(
+
+            "会場データがまだないよ。"
+
+        )
+
+    else:
 
         st.dataframe(
 
@@ -1589,45 +1426,45 @@ if "escape_df" in st.session_state:
 
         )
 
-        st.download_button(
+    st.subheader(
 
-            "逃げ率データをCSV保存",
+        "1コース逃げ後の2着・3着傾向"
 
-            data=escape_df.to_csv(
+    )
 
-                index=False
+    if after_escape_df.empty:
 
-            ).encode("utf-8-sig"),
+        st.warning(
 
-            file_name="escape_statistics.csv",
-
-            mime="text/csv"
+            "データがまだないよ。"
 
         )
 
     else:
 
-        st.info("逃げ率データがありません。")
+        venue_options = sorted(
 
-# ==================================
+            after_escape_df["レース場"].unique()
 
-# 選手別2コース逃がし率
+        )
 
-# ==================================
+        venue_filter = st.selectbox(
 
-if "player_escape_df" in st.session_state:
+            "分析する会場",
 
-    st.divider()
+            venue_options
 
-    st.header("👤 選手別・2コース逃がし率")
+        )
 
-    player_escape_df = st.session_state["player_escape_df"]
+        venue_after = after_escape_df[
 
-    if not player_escape_df.empty:
+            after_escape_df["レース場"] == venue_filter
+
+        ]
 
         st.dataframe(
 
-            player_escape_df,
+            venue_after,
 
             use_container_width=True,
 
@@ -1635,223 +1472,110 @@ if "player_escape_df" in st.session_state:
 
         )
 
-        st.download_button(
+# =====================================
 
-            "選手別逃がし率をCSV保存",
+# タブ4：データ確認
 
-            data=player_escape_df.to_csv(
+# =====================================
 
-                index=False
+with tab4:
 
-            ).encode("utf-8-sig"),
+    st.header("取得データ")
 
-            file_name="player_let_escape.csv",
+    st.write(
 
-            mime="text/csv"
+        f"本日の出走データ：{len(today_df)}艇"
 
-        )
+    )
 
-    else:
+    st.write(
 
-        st.info("選手別の逃がし率データがありません。")
+        f"過去データ：{len(history_df)}艇分"
 
-# ==================================
+    )
 
-# 1号艇が逃げた後の2着・3着
+    st.write(
 
-# ==================================
+        f"分析期間：過去{history_days}日"
 
-if "after_escape_df" in st.session_state:
+    )
 
-    st.divider()
+    st.subheader("本日の出走表")
 
-    st.header("🥇 1コースが逃げた後の2着・3着傾向")
+    st.dataframe(
 
-    after_df = st.session_state["after_escape_df"]
+        today_df,
 
-    if not after_df.empty:
+        use_container_width=True,
 
-        st.write(
+        hide_index=True
 
-            "1コースが決まり手『逃げ』で勝ったレースだけを集計しているよ。"
+    )
 
-        )
+    today_csv = today_df.to_csv(
 
-        st.dataframe(
+        index=False
 
-            after_df,
+    ).encode("utf-8-sig")
 
-            use_container_width=True,
+    st.download_button(
 
-            hide_index=True
+        "本日の出走データCSV",
 
-        )
+        today_csv,
 
-    else:
+        file_name="today_races.csv",
 
-        st.info("逃げたレースのデータがありません。")
+        mime="text/csv"
+
+    )
+
+    st.subheader("過去レースデータ")
+
+    st.dataframe(
+
+        history_df,
+
+        use_container_width=True,
+
+        hide_index=True
+
+    )
+
+    history_csv = history_df.to_csv(
+
+        index=False
+
+    ).encode("utf-8-sig")
+
+    st.download_button(
+
+        "過去データCSV",
+
+        history_csv,
+
+        file_name="history_races.csv",
+
+        mime="text/csv"
+
+    )
+
+# =====================================
+
+# 最後の表示
+
+# =====================================
 
 st.divider()
 
-st.caption("データ提供：Boatrace Open API（非公式）")
+st.caption(
 
+    "データ提供：Boatrace Open API（非公式）"
 
-# ==================================
+)
 
-# 3連単予想画面
+st.caption(
 
-# ==================================
+    "予想は参考情報。舟券購入は自己責任でお願いします。"
 
-st.divider()
-
-st.header("🤖 AIレース予想")
-
-if today_df.empty:
-
-    st.warning("今日の出走表が取得できていません。")
-
-elif "statistics_df" not in st.session_state:
-
-    st.info(
-
-        "先に「過去データを取得して集計する」を押してね。"
-
-    )
-
-else:
-
-    stats_df = st.session_state["statistics_df"]
-
-    after_df = st.session_state.get(
-
-        "after_escape_df",
-
-        pd.DataFrame()
-
-    )
-
-    prediction_stadium = st.selectbox(
-
-        "予想する競艇場",
-
-        sorted(today_df["レース場"].dropna().unique()),
-
-        key="prediction_stadium"
-
-    )
-
-    prediction_stadium_df = today_df[
-
-        today_df["レース場"] == prediction_stadium
-
-    ]
-
-    prediction_race = st.selectbox(
-
-        "予想するレース番号",
-
-        sorted(
-
-            prediction_stadium_df["レース番号"].unique(),
-
-            key=lambda x: int(x)
-
-        ),
-
-        key="prediction_race"
-
-    )
-
-    selected_race_df = prediction_stadium_df[
-
-        prediction_stadium_df["レース番号"]
-
-        == prediction_race
-
-    ].copy()
-
-    if st.button("🚤 このレースをAI予想する"):
-
-        ranking, main_bets, upset_bets = (
-
-            make_race_prediction(
-
-                selected_race_df,
-
-                stats_df,
-
-                after_df
-
-            )
-
-        )
-
-        st.session_state["prediction_ranking"] = ranking
-
-        st.session_state["prediction_main"] = main_bets
-
-        st.session_state["prediction_upset"] = upset_bets
-
-        st.session_state["prediction_name"] = (
-
-            f"{prediction_stadium} {prediction_race}R"
-
-        )
-
-    if "prediction_ranking" in st.session_state:
-
-        st.subheader(
-
-            "📊 " + st.session_state["prediction_name"]
-
-        )
-
-        ranking = st.session_state["prediction_ranking"]
-
-        if ranking.empty:
-
-            st.warning("予想に必要な選手データがありません。")
-
-        else:
-
-            st.write("### 🏆 6艇総合ランキング")
-
-            st.dataframe(
-
-                ranking,
-
-                use_container_width=True,
-
-                hide_index=True
-
-            )
-
-            st.write("### 🎯 本線3連単")
-
-            for i, bet in enumerate(
-
-                st.session_state["prediction_main"], 1
-
-            ):
-
-                st.write(f"{i}. **{bet}**")
-
-            st.write("### 💥 穴狙い3連単")
-
-            for i, bet in enumerate(
-
-                st.session_state["prediction_upset"], 1
-
-            ):
-
-                st.write(f"{i}. **{bet}**")
-
-            st.caption(
-
-                "※過去成績などから算出した試作スコア。"
-
-                "的中率や期待値を保証するものではありません。"
-
-            )
-
-
+)
