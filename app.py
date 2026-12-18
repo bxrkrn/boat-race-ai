@@ -220,17 +220,17 @@ def make_statistics(records):
 
     stats["2連対数"] = (
 
-        stats["1着数"] + stats["2着数"]
+    stats["一着数"] + stats["二着数"]
 
-    )
+)
 
-    stats["3連対数"] = (
+stats["3連対数"] = (
 
-        stats["1着数"]
+    stats["一着数"]
 
-        + stats["2着数"]
+    + stats["二着数"]
 
-        + stats["3着数"]
+    + stats["三着数"]
 
     )
 
