@@ -152,9 +152,13 @@ def get_today_races():
 
             for entry_number, racer in racers.items():
 
-                preview_racer = (
+                                preview_racer = (
 
                     preview_racers.get(str(entry_number)) or {}
+
+                )
+
+                records.append({
 
                 
 
