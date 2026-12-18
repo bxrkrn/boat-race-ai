@@ -141,7 +141,7 @@ def get_today_races():
         races = stadium.get("races", {})
 
         for race_number, race in races.items():
-racers = race.get("racers") or {}
+　　　　　　　　racers = race.get("racers") or {}
 
             preview = race.get("preview") or {}
 
