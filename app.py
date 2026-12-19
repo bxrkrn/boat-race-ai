@@ -2678,6 +2678,39 @@ def main():
                     st.caption("比較できる買い目がまだないよ。")
                 st.caption("各艇が買い目の中で何着候補として使われているかを数えたものだよ。登場回数は実際の着順確率を示すものではないよ。")
 
+                # 本線と穴候補に共通する2艇の組み合わせを比較
+                st.markdown("#### 本線・穴候補で共通する2艇ペア")
+                def count_boat_pairs(combos):
+                    counts = {}
+                    for combo, _ in combos:
+                        if len(combo) == 3:
+                            pair = tuple(sorted((int(combo[0]), int(combo[1]))))
+                            counts[pair] = counts.get(pair, 0) + 1
+                    return counts
+                main_pair_counts = count_boat_pairs(main_combos)
+                upset_pair_counts = count_boat_pairs(upset_combos)
+                shared_pair_rows = []
+                for pair in sorted(set(main_pair_counts) | set(upset_pair_counts)):
+                    m_count = main_pair_counts.get(pair, 0)
+                    u_count = upset_pair_counts.get(pair, 0)
+                    if m_count and u_count:
+                        status = "両方に登場"
+                    elif m_count:
+                        status = "本線のみ"
+                    else:
+                        status = "穴候補のみ"
+                    shared_pair_rows.append({
+                        "2艇ペア": f"{pair[0]}号艇・{pair[1]}号艇",
+                        "本線での登場点数": m_count,
+                        "穴候補での登場点数": u_count,
+                        "判定": status,
+                    })
+                if shared_pair_rows:
+                    st.dataframe(pd.DataFrame(shared_pair_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("比較できる2艇ペアがまだないよ。")
+                st.caption("1着・2着の2艇を着順に関係なく集計しているよ。同じペアでも着順が違う場合があるので、的中確率を示すものではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
