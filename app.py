@@ -1753,11 +1753,12 @@ def main():
         finish_values = history_check["着順チェック"]
         frame_values = history_check["枠番チェック"]
         missing_items = int(finish_values.isna().sum() + frame_values.isna().sum())
+        missing_race_ids = int(history_check["レースID"].isna().sum())
         out_of_range_items = int(
             (finish_values.notna() & ~finish_values.between(1, 6)).sum()
             + (frame_values.notna() & ~frame_values.between(1, 6)).sum()
         )
-        invalid_items = missing_items + out_of_range_items
+        invalid_items = missing_items + out_of_range_items + missing_race_ids
         race_checks = history_check.groupby("レースID", dropna=False).agg(
             出走データ数=("着順チェック", "size"),
             着順種類数=("着順チェック", "nunique"),
@@ -1775,8 +1776,9 @@ def main():
         integrity_cols[1].metric("形式に問題のあるレース", f"{malformed_races:,}")
         integrity_cols[2].metric("不正な項目数", f"{invalid_items:,}")
         st.caption(
-            f"内訳：欠損 {missing_items:,}項目｜1〜6以外の値 {out_of_range_items:,}項目。"
-            "欠損値を範囲外の値として二重計上しないように分けているよ。"
+            f"内訳：着順・枠番の欠損 {missing_items:,}項目｜"
+            f"1〜6以外の値 {out_of_range_items:,}項目｜レースID欠損 {missing_race_ids:,}件。"
+            "レースIDがない記録は、別レースとして正しく集計できないため不正項目に含めているよ。"
         )
         if malformed_races == 0 and invalid_items == 0:
             st.success("過去結果は6艇分・1〜6着の形式でそろっているよ。")
