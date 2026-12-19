@@ -687,7 +687,46 @@ def main():
         main = combos[:8]
         top_first = int(scores.iloc[0]["枠番"])
         upset = [item for item in combos if item[0][0] != top_first][:5]
-        return scores, main, upset, combos
+
+        # 買い目ごとの根拠を、実際に使った選手評価と会場別の組み合わせ傾向から作成。
+        combo_reasons = {}
+        for combo, probability in combos:
+            reason_parts = []
+            for position, boat_no in enumerate(combo, 1):
+                item = by_lane[boat_no]
+                name = str(item["選手名"])
+                if position == 1:
+                    reason_parts.append(f"{name}：1着評価 {item['1着評価']:.3f}")
+                    recent_rate = num(item.get("直近同コース1着率(%)"), np.nan)
+                    if pd.notna(recent_rate):
+                        reason_parts.append(f"同コース直近1着率 {recent_rate:.1f}%")
+                elif position == 2:
+                    reason_parts.append(f"{name}：2着評価 {item['2着評価']:.3f}")
+                    recent_rate = num(item.get("直近同コース2連対率(%)"), np.nan)
+                    if pd.notna(recent_rate):
+                        reason_parts.append(f"同コース直近2連対率 {recent_rate:.1f}%")
+                else:
+                    reason_parts.append(f"{name}：3着評価 {item['3着評価']:.3f}")
+                    recent_rate = num(item.get("直近同コース3連対率(%)"), np.nan)
+                    if pd.notna(recent_rate):
+                        reason_parts.append(f"同コース直近3連対率 {recent_rate:.1f}%")
+            first_course = int(by_lane[combo[0]]["進入コース"])
+            second_course = int(by_lane[combo[1]]["進入コース"])
+            third_course = int(by_lane[combo[2]]["進入コース"])
+            second_item = followup_lookup.get((first_course, second_course))
+            third_item = followup_lookup.get((first_course, third_course))
+            if second_item is not None and int(second_item["対象レース数"]) >= 20:
+                reason_parts.append(
+                    f"{first_course}コース1着時、{second_course}コース2着率 "
+                    f"{float(second_item['2着率(%)']):.1f}%（{int(second_item['対象レース数'])}レース）"
+                )
+            if third_item is not None and int(third_item["対象レース数"]) >= 20:
+                reason_parts.append(
+                    f"{first_course}コース1着時、{third_course}コース3着率 "
+                    f"{float(third_item['3着率(%)']):.1f}%（{int(third_item['対象レース数'])}レース）"
+                )
+            combo_reasons["-".join(map(str, combo))] = "／".join(reason_parts)
+        return scores, main, upset, combos, combo_reasons
 
 
     # -------------------- データ取得 --------------------
@@ -814,9 +853,10 @@ def main():
                     )
         
             if st.button("このレースを予想する", type="primary", use_container_width=True):
-                ranking, main, upset, all_combos = predict_race(
+                ranking, main, upset, all_combos, combo_reasons = predict_race(
                     race_df, player_stats, venue_course_stats, venue_stats, followup_stats, model
                 )
+                st.session_state["last_combo_reasons"] = combo_reasons
                 st.session_state["last_ranking"] = ranking
                 st.session_state["last_main"] = main
                 st.session_state["last_upset"] = upset
@@ -841,7 +881,19 @@ def main():
                     for i, (combo, prob) in enumerate(st.session_state["last_main"], 1)
                 ])
                 st.dataframe(main_data, use_container_width=True, hide_index=True)
-        
+
+                st.markdown("### 買い目の根拠")
+                reason_rows = []
+                for combo, probability in st.session_state["last_main"]:
+                    label = "-".join(map(str, combo))
+                    reason_rows.append({
+                        "3連単": label,
+                        "参考評価(%)": round(probability, 2),
+                        "評価の根拠": st.session_state.get("last_combo_reasons", {}).get(label, "評価データを確認中"),
+                    })
+                st.dataframe(pd.DataFrame(reason_rows), use_container_width=True, hide_index=True)
+                st.caption("根拠は取得できた過去データと各艇の評価から作成した説明で、的中を保証するものではないよ。")
+
                 st.markdown("### 穴候補 3連単")
                 upset_data = pd.DataFrame([
                     {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
