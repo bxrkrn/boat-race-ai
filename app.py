@@ -1886,8 +1886,34 @@ def main():
             ].copy()
             issue_detail.insert(0, "レースID", issue_detail.index.astype(str))
             issue_detail = issue_detail.head(20).reset_index(drop=True)
+            # レースごとに、どの項目が問題なのかを日本語で表示する。
+            issue_reasons = []
+            for race_id in issue_detail["レースID"]:
+                race_rows = history_check[history_check["レースID"].astype(str) == race_id]
+                race_summary = race_checks.loc[race_checks.index.astype(str) == race_id].iloc[0]
+                reasons = []
+                if race_summary["出走データ数"] != 6:
+                    reasons.append("出走データ数が6艇ではない")
+                if race_summary["着順種類数"] != 6 or race_summary["着順合計"] != 21:
+                    reasons.append("着順の欠損・重複・合計異常")
+                if race_summary["枠番種類数"] != 6:
+                    reasons.append("枠番の欠損・重複")
+                if race_summary["本番コース種類数"] != 6:
+                    reasons.append("本番コースの欠損・重複")
+                if race_summary["登録番号種類数"] != 6:
+                    reasons.append("登録番号の欠損・重複")
+                if race_rows["登録番号チェック"].notna().any() and race_rows.duplicated(["登録番号チェック"], keep=False).any():
+                    reasons.append("同じ登録番号が複数")
+                if race_rows["枠番チェック"].notna().any() and race_rows.duplicated(["枠番チェック"], keep=False).any():
+                    reasons.append("同じ枠番が複数")
+                if race_rows["本番コースチェック"].notna().any() and race_rows.duplicated(["本番コースチェック"], keep=False).any():
+                    reasons.append("同じ本番コースが複数")
+                if race_rows["着順チェック"].notna().any() and race_rows.duplicated(["着順チェック"], keep=False).any():
+                    reasons.append("同じ着順が複数")
+                issue_reasons.append("・".join(dict.fromkeys(reasons)) if reasons else "項目値・レースIDを要確認")
+            issue_detail.insert(1, "確認ポイント", issue_reasons)
             with st.expander(f"🔎 問題が見つかったレースの詳細（最大20件・全{len(issue_race_ids):,}件）"):
-                st.caption("6艇そろっていないレース、着順・枠番・本番コースの重複、登録番号の重複などを確認できるよ。")
+                st.caption("レースごとに、どの項目が問題なのかを日本語で確認できるよ。")
                 st.dataframe(issue_detail, use_container_width=True, hide_index=True)
         else:
             with st.expander("🔎 問題が見つかったレースの詳細"):
