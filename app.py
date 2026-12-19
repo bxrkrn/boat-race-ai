@@ -2605,6 +2605,28 @@ def main():
                     {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
                     for i, (combo, prob) in enumerate(st.session_state.get("last_upset", []), 1)
                 ])
+                # 本線の1着艇ごとに、2・3着の組み合わせ構成を確認
+                st.markdown("#### 1着候補ごとの本線買い目")
+                first_group_rows = []
+                for boat_no in sorted({int(combo[0]) for combo, _ in st.session_state.get("last_main", [])}):
+                    group = [(combo, prob) for combo, prob in st.session_state.get("last_main", []) if int(combo[0]) == boat_no]
+                    group.sort(key=lambda item: item[1], reverse=True)
+                    first_group_rows.append({
+                        "1着候補": f"{boat_no}号艇",
+                        "本線点数": len(group),
+                        "2・3着の組み合わせ": "、".join("-".join(map(str, combo[1:])) for combo, _ in group),
+                        "最高評価(%)": round(group[0][1], 2),
+                    })
+                if first_group_rows:
+                    st.dataframe(
+                        pd.DataFrame(first_group_rows),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                else:
+                    st.caption("本線買い目がまだないよ。")
+                st.caption("各1着候補を軸にした本線の2・3着候補を一覧にしたものだよ。評価は買い目内の相対的な参考値だよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
