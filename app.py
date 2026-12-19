@@ -446,10 +446,12 @@ def main():
                 p1, p2, p3 = model_probs[index]
             else:
                 p1 = (
-                    minmax(racer["全国勝率"], race["全国勝率"]) * 0.20
-                    + minmax(racer["当地勝率"], race["当地勝率"]) * 0.12
-                    + minmax(racer["モーター2連対率"], race["モーター2連対率"]) * 0.12
-                    + minmax(racer["ボート2連対率"], race["ボート2連対率"]) * 0.06
+                    minmax(racer["全国勝率"], race["全国勝率"]) * 0.19
+                    + minmax(racer["当地勝率"], race["当地勝率"]) * 0.11
+                    + minmax(racer["モーター2連対率"], race["モーター2連対率"]) * 0.08
+                    + minmax(racer["モーター3連対率"], race["モーター3連対率"]) * 0.06
+                    + minmax(racer["ボート2連対率"], race["ボート2連対率"]) * 0.04
+                    + minmax(racer["ボート3連対率"], race["ボート3連対率"]) * 0.02
                     + minmax(racer["展示タイム"], race["展示タイム"], False) * 0.18
                     + minmax(racer["展示ST"], race["展示ST"], False) * 0.12
                     + (num(hist["1着率(%)"], 50) if hist is not None else 50) * 0.12
@@ -534,9 +536,12 @@ def main():
                     venue_rate = num(vc.iloc[0]["1着率(%)"], 16.7)
                     p1 *= max(0.65, min(1.35, (venue_rate / 16.7) ** 0.18))
             if hist is not None:
-                p1 = p1 * 0.88 + (num(hist["1着率(%)"], 16.7) / 100) * 0.12
-                p2 = p2 * 0.90 + (num(hist["2連対率(%)"], 33.3) / 100) * 0.10
-                p3 = p3 * 0.90 + (num(hist["3連対率(%)"], 50) / 100) * 0.10
+                # 直近データは出走数に応じて重みを調整し、少数サンプルの偏りを抑える。
+                recent_count = num(hist.get("出走数"), 0)
+                recent_weight = min(0.15, max(0.0, recent_count * 0.025))
+                p1 = p1 * (1 - recent_weight) + (num(hist["1着率(%)"], 16.7) / 100) * recent_weight
+                p2 = p2 * (1 - recent_weight) + (num(hist["2連対率(%)"], 33.3) / 100) * recent_weight
+                p3 = p3 * (1 - recent_weight) + (num(hist["3連対率(%)"], 50) / 100) * recent_weight
 
             f_count = num(racer["F回数"], 0)
             p1 *= max(0.78, 1 - f_count * 0.025)
@@ -547,7 +552,14 @@ def main():
                 "1着評価": max(0.001, p1), "2着評価": max(0.001, p2), "3着評価": max(0.001, p3),
                 "展示タイム": racer["展示タイム"], "展示ST": racer["展示ST"],
                 "全国勝率": racer["全国勝率"], "当地勝率": racer["当地勝率"],
-                "モーター2連対率": racer["モーター2連対率"], "ボート2連対率": racer["ボート2連対率"],
+                "モーター2連対率": racer["モーター2連対率"],
+                "モーター3連対率": racer["モーター3連対率"],
+                "ボート2連対率": racer["ボート2連対率"],
+                "ボート3連対率": racer["ボート3連対率"],
+                "直近同コース出走数": int(num(hist.get("出走数"), 0)) if hist is not None else 0,
+                "直近同コース1着率(%)": num(hist.get("1着率(%)")) if hist is not None else np.nan,
+                "直近同コース2連対率(%)": num(hist.get("2連対率(%)")) if hist is not None else np.nan,
+                "直近同コース3連対率(%)": num(hist.get("3連対率(%)")) if hist is not None else np.nan,
                 "過去同コース出走数": int(hist["出走数"]) if hist is not None else 0,
                 "過去同コース1着率(%)": num(hist["1着率(%)"]) if hist is not None else np.nan,
                 "過去同コース2連対率(%)": num(hist["2連対率(%)"]) if hist is not None else np.nan,
