@@ -94,7 +94,14 @@ def main():
                 response = requests.get(url, timeout=12)
                 response.raise_for_status()
                 data = response.json()
-                if not isinstance(data, (dict, list)):
+                # APIの想定形式（programs → stadiums）まで確認してから利用する。
+                if not isinstance(data, dict):
+                    return None
+                programs = data.get("programs")
+                if not isinstance(programs, dict):
+                    return None
+                stadiums = programs.get("stadiums")
+                if not isinstance(stadiums, dict):
                     return None
                 return data
             except (requests.RequestException, ValueError):
