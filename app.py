@@ -1868,6 +1868,32 @@ def main():
             if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
                 ranking = st.session_state["last_ranking"]
 
+                # 3連単120通りの生成・評価値・本線と穴候補の重複を自動点検。
+                st.markdown("### 予想結果の自動点検")
+                check_all = st.session_state.get("last_all", [])
+                check_main = st.session_state.get("last_main", [])
+                check_upset = st.session_state.get("last_upset", [])
+                all_keys = [tuple(item[0]) for item in check_all if len(item[0]) == 3]
+                main_keys = [tuple(item[0]) for item in check_main if len(item[0]) == 3]
+                upset_keys = [tuple(item[0]) for item in check_upset if len(item[0]) == 3]
+                total_reference = sum(float(item[1]) for item in check_all)
+                duplicate_count = len(all_keys) - len(set(all_keys))
+                overlap_count = len(set(main_keys) & set(upset_keys))
+                expected_count = len(list(itertools.permutations(range(1, 7), 3)))
+                check_cols = st.columns(3)
+                check_cols[0].metric("3連単の評価数", f"{len(all_keys)}/{expected_count}通り")
+                check_cols[1].metric("参考評価の合計", f"{total_reference:.2f}%")
+                check_cols[2].metric("本線・穴候補の重複", f"{overlap_count}点")
+                if len(all_keys) != expected_count or duplicate_count:
+                    st.warning(f"組み合わせ数を確認してね（重複 {duplicate_count}点）。")
+                elif abs(total_reference - 100.0) > 0.1:
+                    st.warning("参考評価の合計が100%からずれているよ。データ取得や計算結果を確認してね。")
+                elif overlap_count:
+                    st.warning("本線と穴候補に同じ買い目が含まれているよ。")
+                else:
+                    st.success("120通りの組み合わせ数・評価合計・本線と穴候補の重複を確認できたよ。")
+                st.caption("これは計算結果の整合性チェックで、予想の正確さや的中率を保証するものではないよ。")
+
                 st.markdown("### 1号艇が逃げられない場合の展開チェック")
                 first_lane_rows = ranking[ranking["進入コース"] == 1]
                 scenario_rows = []
