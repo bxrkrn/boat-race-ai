@@ -1815,22 +1815,22 @@ def main():
         )
         malformed_races = int(malformed_mask.sum())
         racer_id_issues = int((history_check["登録番号チェック"].isna()).sum())
-        duplicate_racer_rows = int(
+        duplicate_racer_rows = int((
             history_check["登録番号チェック"].notna()
             & history_check.duplicated(["レースID", "登録番号チェック"], keep=False)
-        )
-        duplicate_frame_rows = int(
+        ).sum())
+        duplicate_frame_rows = int((
             history_check["枠番チェック"].notna()
             & history_check.duplicated(["レースID", "枠番チェック"], keep=False)
-        )
-        duplicate_course_rows = int(
+        ).sum())
+        duplicate_course_rows = int((
             history_check["本番コースチェック"].notna()
             & history_check.duplicated(["レースID", "本番コースチェック"], keep=False)
-        )
-        duplicate_finish_rows = int(
+        ).sum())
+        duplicate_finish_rows = int((
             history_check["着順チェック"].notna()
             & history_check.duplicated(["レースID", "着順チェック"], keep=False)
-        )
+        ).sum())
         duplicate_detail = (
             duplicate_racer_rows + duplicate_frame_rows
             + duplicate_course_rows + duplicate_finish_rows
