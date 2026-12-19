@@ -1958,6 +1958,21 @@ def main():
                     "過去同コースSTばらつき", "ST有効回数", "スタート評価補正",
                 ]
                 st.dataframe(ranking[ranking_cols].round(3), use_container_width=True, hide_index=True)
+                if len(ranking) >= 2:
+                    top_score = num(ranking.iloc[0].get("評価スコア"), 0)
+                    second_score = num(ranking.iloc[1].get("評価スコア"), 0)
+                    score_gap = (top_score - second_score) / max(abs(top_score), 1e-9) * 100
+                    if score_gap < 5:
+                        race_balance = "大接戦"
+                    elif score_gap < 12:
+                        race_balance = "やや接戦"
+                    else:
+                        race_balance = "上位評価に差あり"
+                    st.metric("上位2艇の評価差", f"{score_gap:.1f}%（{race_balance}）")
+                    st.caption(
+                        f"1位は{int(ranking.iloc[0]['枠番'])}号艇、2位は{int(ranking.iloc[1]['枠番'])}号艇。"
+                        "評価スコアの相対差を示すもので、実際の勝率差やオッズ差ではないよ。"
+                    )
                 st.caption("注意レベルは展示データ不足・同コース実績不足・Fリスク・ST不安定・近況データ不足・進入変更を表示。買い目の確率を保証するものではなく、予想を見るときの確認用だよ。")
 
                 st.markdown("### 予想に使えるデータの充実度")
