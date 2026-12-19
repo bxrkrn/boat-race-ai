@@ -1742,6 +1742,41 @@ def main():
             "。開催のない日もあるため、設定日数と一致しないことだけで取得失敗とは判断できないよ。"
         )
 
+    # 過去結果がレース単位で6艇・1〜6着にそろっているかを点検する。
+    st.subheader("📋 過去結果データの整合性チェック")
+    if history_df.empty or not {"レースID", "着順", "枠番"}.issubset(history_df.columns):
+        st.warning("過去結果の整合性を確認できるデータが不足しているよ。")
+    else:
+        history_check = history_df.copy()
+        history_check["着順チェック"] = pd.to_numeric(history_check["着順"], errors="coerce")
+        history_check["枠番チェック"] = pd.to_numeric(history_check["枠番"], errors="coerce")
+        invalid_rows = int(
+            history_check["着順チェック"].isna().sum()
+            + (~history_check["着順チェック"].between(1, 6)).sum()
+            + history_check["枠番チェック"].isna().sum()
+            + (~history_check["枠番チェック"].between(1, 6)).sum()
+        )
+        race_checks = history_check.groupby("レースID", dropna=False).agg(
+            出走データ数=("着順チェック", "size"),
+            着順種類数=("着順チェック", "nunique"),
+            枠番種類数=("枠番チェック", "nunique"),
+            着順合計=("着順チェック", "sum"),
+        )
+        malformed_races = int((
+            (race_checks["出走データ数"] != 6)
+            | (race_checks["着順種類数"] != 6)
+            | (race_checks["枠番種類数"] != 6)
+            | (race_checks["着順合計"] != 21)
+        ).sum())
+        integrity_cols = st.columns(3)
+        integrity_cols[0].metric("確認したレース数", f"{len(race_checks):,}")
+        integrity_cols[1].metric("形式に問題のあるレース", f"{malformed_races:,}")
+        integrity_cols[2].metric("不正な項目数", f"{invalid_rows:,}")
+        if malformed_races == 0 and invalid_rows == 0:
+            st.success("過去結果は6艇分・1〜6着の形式でそろっているよ。")
+        else:
+            st.warning("一部の過去結果に欠損や重複の可能性があるよ。該当データは分析結果に影響する場合があるよ。")
+
     st.info(
         "展示タイム・展示STは本日の出走データに含まれる値を使っているよ。"
         "このAPIは各項目の個別の公開・更新時刻を返さないため、最新公開時刻までは確認できないよ。"
