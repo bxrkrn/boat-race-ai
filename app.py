@@ -2169,6 +2169,44 @@ def main():
             if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
                 ranking = st.session_state["last_ranking"]
 
+                # 予想結果の要点を最初にまとめて表示する。
+                st.markdown("### 🧭 今回の予想サマリー")
+                summary_ranking = ranking.sort_values("評価スコア", ascending=False) if "評価スコア" in ranking.columns else ranking
+                summary_main = st.session_state.get("last_main", [])
+                summary_upset = st.session_state.get("last_upset", [])
+                summary_cols = st.columns(3)
+                if not summary_ranking.empty:
+                    summary_top = summary_ranking.iloc[0]
+                    summary_boat = int(pd.to_numeric(pd.Series([summary_top.get("枠番")]), errors="coerce").fillna(0).iloc[0])
+                    summary_name = str(summary_top.get("選手名", "選手名未取得"))
+                    summary_cols[0].metric("総合評価1位", f"{summary_boat}号艇", summary_name)
+                else:
+                    summary_cols[0].metric("総合評価1位", "確認不可")
+                summary_cols[1].metric("本命候補", f"{len(summary_main)}通り")
+                summary_cols[2].metric("穴狙い候補", f"{len(summary_upset)}通り")
+
+                def summary_ticket_text(items):
+                    for candidate in items:
+                        if isinstance(candidate, (list, tuple)) and len(candidate) >= 2:
+                            ticket = candidate[0]
+                            if isinstance(ticket, (list, tuple)) and len(ticket) == 3:
+                                try:
+                                    score = float(candidate[1])
+                                    if np.isfinite(score):
+                                        return f"{'-'.join(str(int(x)) for x in ticket)}（参考スコア {score:.2f}）"
+                                except (TypeError, ValueError, OverflowError):
+                                    pass
+                    return "該当データなし"
+
+                summary_left, summary_right = st.columns(2)
+                with summary_left:
+                    st.write("**本命の先頭候補**")
+                    st.write(summary_ticket_text(summary_main))
+                with summary_right:
+                    st.write("**穴狙いの先頭候補**")
+                    st.write(summary_ticket_text(summary_upset))
+                st.caption("参考スコアは今回の候補内で比較するための評価値で、的中確率やオッズ・払戻金を示すものではないよ。")
+
                 # 予想した選手評価と買い目をCSVで保存できるようにする。
                 st.markdown("### 📥 このレースの予想結果を保存")
                 export_bets = []
