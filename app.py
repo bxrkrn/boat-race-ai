@@ -2096,6 +2096,41 @@ def main():
                             hide_index=True,
                         )
 
+                # 総合評価では上位3艇に入らない一方、3着評価が高い艇を穴候補として表示
+                third_ranked = ranking.copy()
+                third_ranked["総合順位"] = third_ranked["総合評価"].rank(
+                    ascending=False, method="min"
+                ).astype(int)
+                third_ranked["3着評価順位"] = third_ranked["3着評価"].rank(
+                    ascending=False, method="min"
+                ).astype(int)
+                third_place_savers = third_ranked[
+                    (third_ranked["総合順位"] > 3)
+                    & (third_ranked["3着評価順位"] <= 3)
+                ].sort_values("3着評価", ascending=False).head(3).copy()
+                st.markdown("#### 3着の穴候補")
+                if third_place_savers.empty:
+                    st.caption("今回は総合上位3艇以外に、3着評価トップ3へ入る艇はいないよ。")
+                else:
+                    third_place_savers["候補"] = third_place_savers.apply(
+                        lambda item: f"{int(item['枠番'])}号艇 {item['選手名']}", axis=1
+                    )
+                    st.dataframe(
+                        third_place_savers[
+                            ["候補", "総合順位", "3着評価順位", "3着評価"]
+                        ].rename(columns={
+                            "総合順位": "総合評価順位",
+                            "3着評価順位": "3着評価順位",
+                            "3着評価": "3着評価値",
+                        }),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                    st.caption(
+                        "総合評価は上位3艇ではないけれど、3着評価が高い艇だよ。"
+                        "人気やオッズを使った穴予想ではなく、今回の6艇内の評価差から拾った3着候補だよ。"
+                    )
+
                 st.markdown("### 選手ごとの得意な展開・勝ち方")
                 style_columns = [
                     "枠番", "進入コース", "選手名", "得意な展開",
