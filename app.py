@@ -561,6 +561,31 @@ def main():
                 p2 = p2 * (1 - recent_weight) + (num(hist["2連対率(%)"], 33.3) / 100) * recent_weight
                 p3 = p3 * (1 - recent_weight) + (num(hist["3連対率(%)"], 50) / 100) * recent_weight
 
+            # コース別の得意な決まり手を1着評価へ反映。
+            # 勝ち数が少ない選手は補正せず、最大でも約5%の小さな補正に留める。
+            technique_factor = 1.0
+            if hist is not None and num(hist.get("出走数"), 0) >= 8:
+                if course == 1:
+                    preferred_wins = num(hist.get("決まり手_逃げ"), 0)
+                    relevant = ["決まり手_逃げ"]
+                elif course == 2:
+                    preferred_wins = num(hist.get("決まり手_差し"), 0)
+                    relevant = ["決まり手_差し"]
+                elif course in (3, 4):
+                    relevant = ["決まり手_まくり", "決まり手_まくり差し"]
+                    preferred_wins = sum(num(hist.get(key), 0) for key in relevant)
+                else:
+                    relevant = ["決まり手_まくり", "決まり手_まくり差し", "決まり手_差し"]
+                    preferred_wins = sum(num(hist.get(key), 0) for key in relevant)
+                total_wins = sum(
+                    num(value, 0) for key, value in hist.items()
+                    if str(key).startswith("決まり手_")
+                )
+                if total_wins >= 2:
+                    preferred_share = preferred_wins / total_wins
+                    technique_factor = max(0.95, min(1.05, 1 + (preferred_share - 0.35) * 0.10))
+                    p1 *= technique_factor
+
             f_count = num(racer["F回数"], 0)
             p1 *= max(0.78, 1 - f_count * 0.025)
             p2 *= max(0.82, 1 - f_count * 0.018)
@@ -587,6 +612,7 @@ def main():
                 "過去同コースSTばらつき": num(hist.get("STばらつき")) if hist is not None else np.nan,
                 "ST有効回数": int(num(hist.get("ST有効回数"), 0)) if hist is not None else 0,
                 "スタート評価補正": round(st_factor, 3),
+                "決まり手評価補正": round(technique_factor, 3),
                 "風速": racer["風速"], "風向": racer["風向"], "波高": racer["波高"],
                 "水面条件補正": round(water_factor, 3),
                 "会場1コース逃げ率(%)": venue_escape_rate,
