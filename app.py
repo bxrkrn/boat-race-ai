@@ -3015,6 +3015,36 @@ def main():
                     st.caption("1着・2着が同じで本線と穴候補の両方にある組み合わせはないよ。")
                 st.caption("1着・2着を固定して3着候補の違いを比べているよ。表示は買い目構成の比較で、的中確率ではないよ。")
 
+                # 1着・3着固定で2着候補の違いを比較
+                st.markdown("#### 1・3着固定で比較する2着候補")
+                main_head_tail_groups = {}
+                upset_head_tail_groups = {}
+                for combo, _ in main_combos:
+                    if len(combo) == 3:
+                        key = (int(combo[0]), int(combo[2]))
+                        main_head_tail_groups.setdefault(key, set()).add(int(combo[1]))
+                for combo, _ in upset_combos:
+                    if len(combo) == 3:
+                        key = (int(combo[0]), int(combo[2]))
+                        upset_head_tail_groups.setdefault(key, set()).add(int(combo[1]))
+                head_tail_compare_rows = []
+                for key in sorted(set(main_head_tail_groups) | set(upset_head_tail_groups)):
+                    main_seconds = main_head_tail_groups.get(key, set())
+                    upset_seconds = upset_head_tail_groups.get(key, set())
+                    if main_seconds and upset_seconds:
+                        head_tail_compare_rows.append({
+                            "1着→3着": f"{key[0]}号艇 → {key[1]}号艇",
+                            "本線の2着候補": "・".join(f"{b}号艇" for b in sorted(main_seconds)),
+                            "穴候補の2着候補": "・".join(f"{b}号艇" for b in sorted(upset_seconds)),
+                            "共通する2着候補": "・".join(f"{b}号艇" for b in sorted(main_seconds & upset_seconds)) or "なし",
+                            "異なる2着候補": "・".join(f"{b}号艇" for b in sorted(main_seconds ^ upset_seconds)) or "なし",
+                        })
+                if head_tail_compare_rows:
+                    st.dataframe(pd.DataFrame(head_tail_compare_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("1着・3着が同じで本線と穴候補の両方にある組み合わせはないよ。")
+                st.caption("1着・3着を固定して2着候補の違いを比べているよ。表示は買い目構成の比較で、的中確率ではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
