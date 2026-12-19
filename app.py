@@ -526,6 +526,24 @@ def main():
                 factor = 1 + (50 - venue_let_escape_rate) * 0.0025
                 p1 *= max(0.92, min(1.08, factor))
 
+            # 風速・波高による水面条件の補正。
+            # 会場ごとの風向とコースの対応は未検証なので、風向だけで有利不利は決めない。
+            wind_speed = num(racer["風速"], 0)
+            wave_height = num(racer["波高"], 0)
+            roughness = max(0.0, wind_speed - 3.0) * 0.006 + max(0.0, wave_height - 2.0) * 0.008
+            roughness = min(0.06, roughness)
+            water_factor = 1.0
+            if roughness > 0:
+                if course == 1:
+                    water_factor = 1.0 - roughness * 0.55
+                elif course in (2, 3, 4):
+                    water_factor = 1.0 + roughness * 0.18
+                else:
+                    water_factor = 1.0 + roughness * 0.10
+                p1 *= water_factor
+                p2 *= 1.0 + roughness * (0.12 if course >= 4 else 0.04)
+                p3 *= 1.0 + roughness * (0.10 if course >= 4 else 0.04)
+
             # 会場・選手の同コース実績を少しだけ反映
             if not venue_course_stats.empty:
                 vc = venue_course_stats[
@@ -569,6 +587,8 @@ def main():
                 "過去同コースSTばらつき": num(hist.get("STばらつき")) if hist is not None else np.nan,
                 "ST有効回数": int(num(hist.get("ST有効回数"), 0)) if hist is not None else 0,
                 "スタート評価補正": round(st_factor, 3),
+                "風速": racer["風速"], "風向": racer["風向"], "波高": racer["波高"],
+                "水面条件補正": round(water_factor, 3),
                 "会場1コース逃げ率(%)": venue_escape_rate,
                 "会場2コース逃がし率(%)": venue_let_escape_rate,
                 "F回数": racer["F回数"], "L回数": racer["L回数"],
