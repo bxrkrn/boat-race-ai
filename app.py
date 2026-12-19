@@ -2627,6 +2627,41 @@ def main():
                     st.caption("本線買い目がまだないよ。")
                 st.caption("各1着候補を軸にした本線の2・3着候補を一覧にしたものだよ。評価は買い目内の相対的な参考値だよ。")
 
+                # 本線と穴候補で、1着軸に選ばれた艇の違いを比較
+                st.markdown("#### 本線・穴候補の1着軸比較")
+                main_combos = st.session_state.get("last_main", [])
+                upset_combos = st.session_state.get("last_upset", [])
+                main_first_counts = {}
+                upset_first_counts = {}
+                for combo, _ in main_combos:
+                    if len(combo) == 3:
+                        boat_no = int(combo[0])
+                        main_first_counts[boat_no] = main_first_counts.get(boat_no, 0) + 1
+                for combo, _ in upset_combos:
+                    if len(combo) == 3:
+                        boat_no = int(combo[0])
+                        upset_first_counts[boat_no] = upset_first_counts.get(boat_no, 0) + 1
+                total_main_first = sum(main_first_counts.values())
+                total_upset_first = sum(upset_first_counts.values())
+                first_axis_rows = []
+                for boat_no in range(1, 7):
+                    main_count = main_first_counts.get(boat_no, 0)
+                    upset_count = upset_first_counts.get(boat_no, 0)
+                    if main_count or upset_count:
+                        first_axis_rows.append({
+                            "艇番": f"{boat_no}号艇",
+                            "本線の1着軸点数": main_count,
+                            "本線内割合(%)": round(main_count / total_main_first * 100, 1) if total_main_first else 0.0,
+                            "穴候補の1着軸点数": upset_count,
+                            "穴候補内割合(%)": round(upset_count / total_upset_first * 100, 1) if total_upset_first else 0.0,
+                            "見方": "両方に登場" if main_count and upset_count else ("本線のみ" if main_count else "穴候補のみ"),
+                        })
+                if first_axis_rows:
+                    st.dataframe(pd.DataFrame(first_axis_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("比較できる買い目がまだないよ。")
+                st.caption("本線・穴候補それぞれの買い目内で、1着軸として何点使われたかの比較だよ。割合は的中確率や実際の勝率ではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
