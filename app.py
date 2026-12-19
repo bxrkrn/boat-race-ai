@@ -2861,6 +2861,44 @@ def main():
                     st.caption("1着艇ごとの参考評価を集計できる買い目がないよ。")
                 st.caption("参考評価の合計は買い目内の相対的な評価値で、実際の的中確率や払戻期待値ではないよ。")
 
+                # 2着艇ごとの買い目数と参考評価を比較
+                st.markdown("#### 2着艇ごとの買い目数・1点平均評価")
+                main_second_eval = {}
+                upset_second_eval = {}
+                main_second_count = {}
+                upset_second_count = {}
+                for combo, score in main_combos:
+                    if len(combo) == 3:
+                        boat = int(combo[1])
+                        main_second_eval[boat] = main_second_eval.get(boat, 0.0) + float(score)
+                        main_second_count[boat] = main_second_count.get(boat, 0) + 1
+                for combo, score in upset_combos:
+                    if len(combo) == 3:
+                        boat = int(combo[1])
+                        upset_second_eval[boat] = upset_second_eval.get(boat, 0.0) + float(score)
+                        upset_second_count[boat] = upset_second_count.get(boat, 0) + 1
+                second_eval_rows = []
+                for boat in range(1, 7):
+                    m_eval = main_second_eval.get(boat, 0.0)
+                    u_eval = upset_second_eval.get(boat, 0.0)
+                    m_count = main_second_count.get(boat, 0)
+                    u_count = upset_second_count.get(boat, 0)
+                    if m_eval > 0 or u_eval > 0:
+                        second_eval_rows.append({
+                            "2着艇": f"{boat}号艇",
+                            "本線の買い目数": m_count,
+                            "本線の評価合計": round(m_eval, 2),
+                            "本線の1点平均": round(m_eval / m_count, 2) if m_count else 0.0,
+                            "穴候補の買い目数": u_count,
+                            "穴候補の評価合計": round(u_eval, 2),
+                            "穴候補の1点平均": round(u_eval / u_count, 2) if u_count else 0.0,
+                        })
+                if second_eval_rows:
+                    st.dataframe(pd.DataFrame(second_eval_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("2着艇ごとの参考評価を集計できる買い目がないよ。")
+                st.caption("参考評価は買い目内の相対評価で、実際の的中確率ではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
