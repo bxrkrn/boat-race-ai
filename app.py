@@ -2428,9 +2428,22 @@ def main():
                     for i, (combo, prob) in enumerate(st.session_state["last_upset"], 1)
                 ])
                 st.dataframe(upset_data, use_container_width=True, hide_index=True)
+
+                st.markdown("#### 穴目の強み・不安材料")
+                upset_reason_rows = []
+                for combo, probability in st.session_state["last_upset"]:
+                    label = "-".join(map(str, combo))
+                    upset_reason_rows.append({
+                        "3連単": label,
+                        "参考評価(%)": round(probability, 2),
+                        "強み": st.session_state.get("last_combo_strengths", {}).get(label, "確認中"),
+                        "不安材料": st.session_state.get("last_combo_risks", {}).get(label, "確認中"),
+                        "評価の根拠": st.session_state.get("last_combo_reasons", {}).get(label, "評価データを確認中"),
+                    })
+                st.dataframe(pd.DataFrame(upset_reason_rows), use_container_width=True, hide_index=True)
                 st.caption(
                     "穴候補は本線と同じ買い目を除外し、まず1着艇が異なる候補を優先しているよ。"
-                    "2着・3着も含めた全組み合わせの評価順から選んでいるけど、的中率を保証するものではないよ。"
+                    "強みだけでなく不安材料も見て判断してね。参考評価は的中率を保証するものではないよ。"
                 )
         
                 # 3号艇の壁・4号艇の攻め足は、展示STと展示タイム等からの参考判定
