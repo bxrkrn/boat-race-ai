@@ -199,7 +199,7 @@ def main():
         data = get_json(url)
         rows = []
         if not data:
-            return rows
+            return None
         stadiums = data.get("programs", {}).get("stadiums", {}) or {}
         for stadium_key, stadium in stadiums.items():
             for race_key, race in ((stadium or {}).get("races") or {}).items():
@@ -244,15 +244,21 @@ def main():
     def get_history(days):
         targets = [TODAY - timedelta(days=offset) for offset in range(1, int(days) + 1)]
         rows = []
+        unavailable_days = 0
+        error_days = 0
         progress = st.progress(0, text="過去データを取得中...")
         completed = 0
         with ThreadPoolExecutor(max_workers=4) as pool:
             futures = [pool.submit(fetch_history_day, day) for day in targets]
             for future in as_completed(futures):
                 try:
-                    rows.extend(future.result())
+                    day_rows = future.result()
+                    if day_rows is None:
+                        unavailable_days += 1
+                    else:
+                        rows.extend(day_rows)
                 except Exception:
-                    pass
+                    error_days += 1
                 completed += 1
                 progress.progress(
                     completed / max(len(futures), 1),
@@ -260,6 +266,8 @@ def main():
                 )
         progress.empty()
         history = pd.DataFrame(rows)
+        history.attrs["APIデータなし日数"] = unavailable_days
+        history.attrs["取得エラー日数"] = error_days
         if history.empty:
             return history
         history["ST順位"] = np.nan
@@ -1808,6 +1816,13 @@ def main():
     st.caption(f"予想モデル：{model_message}")
     if unique_dates:
         st.caption(f"過去データ期間：{unique_dates[0]} ～ {unique_dates[-1]}")
+    if not history_df.empty:
+        unavailable_days = int(history_df.attrs.get("APIデータなし日数", 0))
+        error_days = int(history_df.attrs.get("取得エラー日数", 0))
+        st.caption(
+            f"日別取得状況：APIデータなし {unavailable_days}日｜"
+            f"取得中の例外 {error_days}日。APIデータなしには休催日などが含まれる可能性があるよ。"
+        )
 
     tab_prediction, tab_players, tab_venues, tab_data = st.tabs(
         ["🚤 3連単予想", "選手分析", "会場・コース分析", "データ確認"]
