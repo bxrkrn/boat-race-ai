@@ -879,7 +879,38 @@ def main():
                 "チルト", "F回数", "L回数", "プロペラ交換", "交換部品",
             ]
             st.dataframe(race_df[show_cols], use_container_width=True, hide_index=True)
-        
+
+            st.markdown("### 展示データ取得チェック")
+            exhibition_check = race_df[["枠番", "選手名", "展示タイム", "展示ST"]].copy()
+            exhibition_check["不足項目"] = exhibition_check.apply(
+                lambda row: "、".join(
+                    label for column, label in [
+                        ("展示タイム", "展示タイム"),
+                        ("展示ST", "展示ST"),
+                    ]
+                    if pd.isna(row[column])
+                ),
+                axis=1,
+            )
+            missing_exhibition = exhibition_check[exhibition_check["不足項目"] != ""].copy()
+            if missing_exhibition.empty:
+                st.success("6艇すべての展示タイム・展示STを取得できているよ。")
+            else:
+                missing_count = len(missing_exhibition)
+                st.warning(
+                    f"展示データ不足：{missing_count}艇で展示タイムまたは展示STが未取得。"
+                    "不足データを確認してから予想してね。"
+                )
+                st.dataframe(
+                    missing_exhibition[["枠番", "選手名", "不足項目"]],
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                st.caption(
+                    "未取得の項目は予想評価に反映できないよ。展示情報の公開前やAPI未反映の可能性があるため、"
+                    "公式展示情報を確認して、更新後にもう一度予想してね。"
+                )
+
             changes = race_df[race_df["枠番"] != race_df["進入コース"]]
             if not changes.empty:
                 st.warning("前付け・進入変化あり：枠番ではなく、表示された進入コースを予想評価に使用するよ。")
