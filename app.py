@@ -88,12 +88,19 @@ def main():
 
     @st.cache_data(ttl=600, show_spinner=False)
     def get_json(url):
-        try:
-            response = requests.get(url, timeout=8)
-            response.raise_for_status()
-            return response.json()
-        except Exception:
-            return None
+        # 通信が一時的に不安定な場合に備えて、最大2回まで再試行する。
+        for attempt in range(2):
+            try:
+                response = requests.get(url, timeout=12)
+                response.raise_for_status()
+                data = response.json()
+                if not isinstance(data, (dict, list)):
+                    return None
+                return data
+            except (requests.RequestException, ValueError):
+                if attempt == 1:
+                    return None
+        return None
 
 
     def common_racer_fields(racer, preview_racer, race, preview):
