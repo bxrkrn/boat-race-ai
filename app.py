@@ -765,6 +765,51 @@ def main():
         return result
 
 
+    def get_player_frame_form(history, registration, current_frame, current_course):
+        """選手の枠番別成績と今回枠番・進入コースの成績を集計。"""
+        result = {}
+        rows = history[history["登録番号"].astype(str) == str(registration)].copy() if not history.empty and registration else pd.DataFrame()
+        if not rows.empty:
+            rows["_着順"] = pd.to_numeric(rows["着順"], errors="coerce")
+            rows["_枠番"] = pd.to_numeric(rows["枠番"], errors="coerce")
+            rows["_進入"] = pd.to_numeric(rows["本番コース"], errors="coerce")
+            rows = rows.dropna(subset=["_着順"])
+        def rates(subset, prefix):
+            places = subset["_着順"] if not subset.empty else pd.Series(dtype=float)
+            count = len(places)
+            result[prefix + "出走数"] = count
+            result[prefix + "1着率(%)"] = round(float((places == 1).mean() * 100), 1) if count else np.nan
+            result[prefix + "2連対率(%)"] = round(float((places <= 2).mean() * 100), 1) if count else np.nan
+            result[prefix + "3連対率(%)"] = round(float((places <= 3).mean() * 100), 1) if count else np.nan
+        frame_summaries = []
+        for frame in range(1, 7):
+            subset = rows[rows["_枠番"] == frame] if not rows.empty else pd.DataFrame()
+            places = subset["_着順"] if not subset.empty else pd.Series(dtype=float)
+            if len(places):
+                frame_summaries.append(
+                    f"{frame}枠:{len(places)}走・1着{(places == 1).mean()*100:.1f}%"
+                    f"・2連対{(places <= 2).mean()*100:.1f}%・3連対{(places <= 3).mean()*100:.1f}%"
+                )
+            else:
+                frame_summaries.append(f"{frame}枠:データなし")
+        result["枠番別成績"] = " / ".join(frame_summaries)
+        frame_rows = rows[rows["_枠番"] == int(current_frame)] if not rows.empty else pd.DataFrame()
+        course_rows = rows[rows["_進入"] == int(current_course)] if not rows.empty else pd.DataFrame()
+        rates(frame_rows, "今回枠番")
+        rates(course_rows, "今回進入コース")
+        result["枠番と進入の比較"] = "枠番と進入コースが同じ" if int(current_frame) == int(current_course) else "枠番と進入コースが異なる"
+        result["枠番評価補正"] = 1.0
+        frame_n, course_n = result["今回枠番出走数"], result["今回進入コース出走数"]
+        frame_rate, course_rate = result["今回枠番3連対率(%)"], result["今回進入コース3連対率(%)"]
+        if frame_n >= 5 and course_n >= 5 and pd.notna(frame_rate) and pd.notna(course_rate):
+            gap = frame_rate - course_rate
+            result["枠番評価補正"] = round(max(0.99, min(1.01, 1 + gap / 100 * 0.01)), 3)
+            result["枠番と進入の比較"] += f"｜枠番成績は進入コース成績より{gap:+.1f}pt"
+        else:
+            result["枠番と進入の比較"] += "｜比較データ不足（各5走未満）"
+        return result
+
+
     def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history, model):
         race = race_df.copy().sort_values("枠番").reset_index(drop=True)
         X = race.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan)
@@ -792,6 +837,7 @@ def main():
             seasonal = get_player_season_form(history, registration, course)
             period_form = get_player_period_form(history, registration, course)
             venue_form = get_player_venue_form(history, registration, str(racer["レース場"]), course)
+            frame_form = get_player_frame_form(history, registration, entry, course)
             recent_avg_st = num(recent.get("直近10走平均ST"))
             baseline_avg_st = num(hist.get("平均ST")) if hist is not None else np.nan
             if pd.notna(recent_avg_st) and pd.notna(baseline_avg_st):
@@ -1126,6 +1172,10 @@ def main():
             p1 *= venue_factor
             p2 *= venue_factor
             p3 *= venue_factor
+            frame_factor = num(frame_form.get("枠番評価補正"), 1.0)
+            p1 *= frame_factor
+            p2 *= frame_factor
+            p3 *= frame_factor
 
             f_count = num(racer["F回数"], 0)
             p1 *= max(0.78, 1 - f_count * 0.025)
@@ -1148,6 +1198,7 @@ def main():
                 **seasonal,
                 **period_form,
                 **venue_form,
+                **frame_form,
                 "得意展開の勝ち方割合(%)": round(preferred_share, 1) if pd.notna(preferred_share) else np.nan,
                 "会場同コース勝ち方割合(%)": round(venue_style_rate, 1) if pd.notna(venue_style_rate) else np.nan,
                 "選手と会場の差(ポイント)": round(style_gap, 1) if pd.notna(style_gap) else np.nan,
@@ -1788,6 +1839,21 @@ def main():
                     "3・4コースはまくり系、5・6コースはまくり系・差しの勝ち方を確認。"
                     "同コース3走以上から参考表示し、少数データには「参考」を付けるよ。予想への補正は最大約1%に抑えているよ。"
                     "これは展開の断定ではなく、過去の勝ち方の参考情報だよ。"
+                )
+
+                st.markdown("### 選手の枠番別成績")
+                frame_form_columns = [
+                    "枠番", "進入コース", "選手名", "枠番別成績",
+                    "今回枠番出走数", "今回枠番1着率(%)", "今回枠番2連対率(%)", "今回枠番3連対率(%)",
+                    "今回進入コース出走数", "今回進入コース1着率(%)",
+                    "今回進入コース2連対率(%)", "今回進入コース3連対率(%)",
+                    "枠番と進入の比較", "枠番評価補正",
+                ]
+                frame_form_view = ranking[[column for column in frame_form_columns if column in ranking.columns]].copy()
+                st.dataframe(frame_form_view, use_container_width=True, hide_index=True)
+                st.caption(
+                    "枠番別成績は1〜6枠をそれぞれ表示。今回枠番の成績と、実際の進入コースの成績は別々に集計。"
+                    "両方5走以上ある場合だけ差を比較し、予想への補正は最大約1%。"
                 )
 
                 st.markdown("### 選手の今回会場との相性")
