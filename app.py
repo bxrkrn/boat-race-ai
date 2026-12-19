@@ -812,7 +812,7 @@ def main():
 
     def get_player_course_start_form(history, registration, current_course, venue):
         """選手のコース別STと今回会場の同コース平均を比較。"""
-        empty = {"コース別スタート成績": "データなし", "今回コースST出走数": 0, "今回コース平均ST": np.nan, "今回コース平均ST順位": np.nan, "今回コースSTばらつき": np.nan, "今回コースST順位ばらつき": np.nan, "今回コースST上位3位率(%)": np.nan, "今回コースF回数": 0, "今回コースST安定度": "データ不足", "今回会場同コース平均ST": np.nan, "今回コースST評価": "データ不足", "コース別ST評価補正": 1.0}
+        empty = {"コース別スタート成績": "データなし", "今回コースST出走数": 0, "今回コース平均ST": np.nan, "今回コース平均ST順位": np.nan, "今回コースSTばらつき": np.nan, "今回コースST順位ばらつき": np.nan, "今回コースST上位3位率(%)": np.nan, "今回コースF回数": 0, "直近30日F回数": 0, "今回コース直近30日F回数": 0, "スタート事故リスク": "データ不足", "今回コースST安定度": "データ不足", "今回会場同コース平均ST": np.nan, "今回コースST評価": "データ不足", "コース別ST評価補正": 1.0}
         if history.empty or not registration:
             return empty
         rows = history[history["登録番号"].astype(str) == str(registration)].copy()
@@ -846,6 +846,27 @@ def main():
         result["コース別スタート成績"] = " / ".join(summaries)
         current_all = all_course_rows[all_course_rows["_進入"] == int(current_course)]
         result["今回コースF回数"] = int((current_all["_ST"] < 0).sum())
+        dated = all_course_rows.copy()
+        dated["_日付"] = pd.to_datetime(dated["日付"], errors="coerce")
+        valid_dates = dated["_日付"].dropna()
+        if len(valid_dates):
+            recent_start = valid_dates.max() - pd.Timedelta(days=29)
+            recent_rows = dated[dated["_日付"] >= recent_start]
+            recent_f = recent_rows[recent_rows["_ST"] < 0]
+            result["直近30日F回数"] = int(len(recent_f))
+            result["今回コース直近30日F回数"] = int((recent_f["_進入"] == int(current_course)).sum())
+        total_course_starts = len(current_all)
+        course_f_count = result["今回コースF回数"]
+        recent_f_count = result["直近30日F回数"]
+        if total_course_starts >= 5:
+            if course_f_count >= 2 or recent_f_count >= 2:
+                result["スタート事故リスク"] = "高め"
+                result["コース別ST評価補正"] *= 0.99
+            elif course_f_count >= 1 or recent_f_count >= 1:
+                result["スタート事故リスク"] = "注意"
+                result["コース別ST評価補正"] *= 0.995
+            else:
+                result["スタート事故リスク"] = "低め"
         current = rows[rows["_進入"] == int(current_course)]
         current_st = current["_ST"].dropna()
         current_rank = current["_順位"].dropna()
@@ -1942,7 +1963,7 @@ def main():
                 )
 
                 st.markdown("### 選手のコース別スタート力")
-                start_form_columns = ["枠番", "進入コース", "選手名", "コース別スタート成績", "今回コースST出走数", "今回コース平均ST", "今回コース平均ST順位", "今回コースSTばらつき", "今回コースST順位ばらつき", "今回コースST上位3位率(%)", "今回コースF回数", "今回コースST安定度", "今回会場同コース平均ST", "今回コースST評価", "コース別ST評価補正"]
+                start_form_columns = ["枠番", "進入コース", "選手名", "コース別スタート成績", "今回コースST出走数", "今回コース平均ST", "今回コース平均ST順位", "今回コースSTばらつき", "今回コースST順位ばらつき", "今回コースST上位3位率(%)", "今回コースF回数", "直近30日F回数", "今回コース直近30日F回数", "スタート事故リスク", "今回コースST安定度", "今回会場同コース平均ST", "今回コースST評価", "コース別ST評価補正"]
                 start_form_view = ranking[[column for column in start_form_columns if column in ranking.columns]].copy()
                 st.dataframe(start_form_view, use_container_width=True, hide_index=True)
                 st.caption("1〜6コースごとの平均ST・平均ST順位・STのばらつきを表示。順位のばらつき・上位3位率・F回数も確認。5走以上ある場合に安定度を判定し、予想への補正は速度と安定性を合わせて最大約1%。ST平均はフライングを除いた有効データで集計し、F回数は別に表示するよ。")
