@@ -2985,6 +2985,36 @@ def main():
                     st.caption("2着・3着が同じで本線と穴候補の両方にある組み合わせはないよ。")
                 st.caption("2着・3着を固定して1着候補の違いを比べているよ。表示は買い目構成の比較で、的中確率ではないよ。")
 
+                # 1着・2着固定で3着候補の違いを比較
+                st.markdown("#### 1・2着固定で比較する3着候補")
+                main_head_groups = {}
+                upset_head_groups = {}
+                for combo, _ in main_combos:
+                    if len(combo) == 3:
+                        head = (int(combo[0]), int(combo[1]))
+                        main_head_groups.setdefault(head, set()).add(int(combo[2]))
+                for combo, _ in upset_combos:
+                    if len(combo) == 3:
+                        head = (int(combo[0]), int(combo[1]))
+                        upset_head_groups.setdefault(head, set()).add(int(combo[2]))
+                head_compare_rows = []
+                for head in sorted(set(main_head_groups) | set(upset_head_groups)):
+                    main_thirds = main_head_groups.get(head, set())
+                    upset_thirds = upset_head_groups.get(head, set())
+                    if main_thirds and upset_thirds:
+                        head_compare_rows.append({
+                            "1着→2着": f"{head[0]}号艇 → {head[1]}号艇",
+                            "本線の3着候補": "・".join(f"{b}号艇" for b in sorted(main_thirds)),
+                            "穴候補の3着候補": "・".join(f"{b}号艇" for b in sorted(upset_thirds)),
+                            "共通する3着候補": "・".join(f"{b}号艇" for b in sorted(main_thirds & upset_thirds)) or "なし",
+                            "異なる3着候補": "・".join(f"{b}号艇" for b in sorted(main_thirds ^ upset_thirds)) or "なし",
+                        })
+                if head_compare_rows:
+                    st.dataframe(pd.DataFrame(head_compare_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("1着・2着が同じで本線と穴候補の両方にある組み合わせはないよ。")
+                st.caption("1着・2着を固定して3着候補の違いを比べているよ。表示は買い目構成の比較で、的中確率ではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
