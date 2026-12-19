@@ -2,6 +2,8 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import itertools
+import io
+import zipfile
 
 import numpy as np
 import pandas as pd
@@ -2260,6 +2262,30 @@ def main():
                         mime="text/csv",
                         key="download_all_prediction_combinations"
                     )
+
+                # 予想関連のCSVを一括でZIP保存できるようにする。
+                report_files = {}
+                if isinstance(input_snapshot, pd.DataFrame) and not input_snapshot.empty:
+                    report_files["予想入力データ.csv"] = input_snapshot.to_csv(index=False).encode("utf-8-sig")
+                if isinstance(ranking, pd.DataFrame) and not ranking.empty:
+                    report_files["選手評価.csv"] = ranking.to_csv(index=False).encode("utf-8-sig")
+                if export_bets:
+                    report_files["本命・穴狙い買い目.csv"] = pd.DataFrame(export_bets).to_csv(index=False).encode("utf-8-sig")
+                if all_export_rows:
+                    report_files["全120通り評価理由.csv"] = pd.DataFrame(all_export_rows).to_csv(index=False).encode("utf-8-sig")
+                if report_files:
+                    zip_buffer = io.BytesIO()
+                    with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as report_zip:
+                        for report_name, report_data in report_files.items():
+                            report_zip.writestr(report_name, report_data)
+                    st.download_button(
+                        "📦 このレースの予想資料をまとめてZIP保存",
+                        data=zip_buffer.getvalue(),
+                        file_name=f"{selected_label}_予想資料一式.zip",
+                        mime="application/zip",
+                        key="download_prediction_report_bundle"
+                    )
+                    st.caption("ZIPの中に、予想入力データ・6艇評価・本命/穴狙い買い目・全組み合わせ評価をまとめて保存できるよ。")
 
                 # 選手ごとの着順評価が正常かを点検。
                 st.markdown("### 選手評価データの自動点検")
