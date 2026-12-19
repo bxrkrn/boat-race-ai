@@ -812,7 +812,7 @@ def main():
 
     def get_player_course_start_form(history, registration, current_course, venue):
         """選手のコース別STと今回会場の同コース平均を比較。"""
-        empty = {"コース別スタート成績": "データなし", "今回コースST出走数": 0, "今回コース平均ST": np.nan, "今回コース平均ST順位": np.nan, "今回コースSTばらつき": np.nan, "今回会場同コース平均ST": np.nan, "今回コースST評価": "データ不足", "コース別ST評価補正": 1.0}
+        empty = {"コース別スタート成績": "データなし", "今回コースST出走数": 0, "今回コース平均ST": np.nan, "今回コース平均ST順位": np.nan, "今回コースSTばらつき": np.nan, "今回コースST順位ばらつき": np.nan, "今回コースST上位3位率(%)": np.nan, "今回コースF回数": 0, "今回コースST安定度": "データ不足", "今回会場同コース平均ST": np.nan, "今回コースST評価": "データ不足", "コース別ST評価補正": 1.0}
         if history.empty or not registration:
             return empty
         rows = history[history["登録番号"].astype(str) == str(registration)].copy()
@@ -821,6 +821,7 @@ def main():
         rows["_進入"] = pd.to_numeric(rows["本番コース"], errors="coerce")
         rows["_ST"] = pd.to_numeric(rows["ST"], errors="coerce")
         rows["_順位"] = pd.to_numeric(rows["ST順位"], errors="coerce")
+        all_course_rows = rows.copy()
         rows = rows[rows["_ST"] >= 0]
         summaries = []
         for course_no in range(1, 7):
@@ -834,11 +835,17 @@ def main():
                 part = f"{course_no}コース:{len(st_values)}走・平均ST{avg_st:.3f}"
                 if pd.notna(avg_rank): part += f"・平均順位{avg_rank:.2f}"
                 if pd.notna(spread): part += f"・ばらつき{spread:.3f}"
+                if len(rank_values) >= 5:
+                    rank_spread = float(rank_values.std())
+                    top3_rate = float((rank_values <= 3).mean() * 100)
+                    part += f"・上位3位率{top3_rate:.0f}%・順位ばらつき{rank_spread:.2f}"
                 summaries.append(part)
             else:
                 summaries.append(f"{course_no}コース:データなし")
         result = dict(empty)
         result["コース別スタート成績"] = " / ".join(summaries)
+        current_all = all_course_rows[all_course_rows["_進入"] == int(current_course)]
+        result["今回コースF回数"] = int((current_all["_ST"] < 0).sum())
         current = rows[rows["_進入"] == int(current_course)]
         current_st = current["_ST"].dropna()
         current_rank = current["_順位"].dropna()
@@ -847,6 +854,23 @@ def main():
             result["今回コース平均ST"] = round(float(current_st.mean()), 3)
             result["今回コースSTばらつき"] = round(float(current_st.std()), 3) if len(current_st) >= 2 else np.nan
         if len(current_rank): result["今回コース平均ST順位"] = round(float(current_rank.mean()), 2)
+        if len(current_rank) >= 2:
+            result["今回コースST順位ばらつき"] = round(float(current_rank.std()), 2)
+        if len(current_rank) >= 5:
+            top3_rate = float((current_rank <= 3).mean() * 100)
+            result["今回コースST上位3位率(%)"] = round(top3_rate, 1)
+            rank_spread = num(result["今回コースST順位ばらつき"], 99)
+            st_spread = num(result["今回コースSTばらつき"], 99)
+            if rank_spread <= 1.5 and top3_rate >= 50 and st_spread <= 0.035:
+                result["今回コースST安定度"] = "安定"
+                result["コース別ST評価補正"] = 1.005
+            elif rank_spread >= 2.0 or top3_rate < 35 or st_spread >= 0.055:
+                result["今回コースST安定度"] = "ばらつきあり"
+                result["コース別ST評価補正"] = 0.99
+            else:
+                result["今回コースST安定度"] = "標準"
+        elif len(current_rank) >= 3:
+            result["今回コースST安定度"] = "参考（順位データ少）"
         venue_rows = history[(history["レース場"].astype(str) == str(venue)) & (pd.to_numeric(history["本番コース"], errors="coerce") == int(current_course))].copy()
         venue_st = pd.to_numeric(venue_rows["ST"], errors="coerce")
         venue_st = venue_st[venue_st >= 0].dropna()
@@ -856,7 +880,8 @@ def main():
             if len(current_st) >= 5:
                 gap = float(current_st.mean()) - venue_avg
                 result["今回コースST評価"] = "会場平均より早い" if gap <= -0.01 else ("会場平均より遅い" if gap >= 0.01 else "会場平均並み")
-                result["コース別ST評価補正"] = round(max(0.99, min(1.01, 1 - gap * 0.10)), 3)
+                speed_factor = max(0.995, min(1.005, 1 - gap * 0.08))
+                result["コース別ST評価補正"] = round(max(0.99, min(1.01, result["コース別ST評価補正"] * speed_factor)), 3)
         elif len(current_st) >= 5:
             result["今回コースST評価"] = "選手STは取得・会場比較データ不足"
         if len(current_st) < 5:
@@ -1917,10 +1942,10 @@ def main():
                 )
 
                 st.markdown("### 選手のコース別スタート力")
-                start_form_columns = ["枠番", "進入コース", "選手名", "コース別スタート成績", "今回コースST出走数", "今回コース平均ST", "今回コース平均ST順位", "今回コースSTばらつき", "今回会場同コース平均ST", "今回コースST評価", "コース別ST評価補正"]
+                start_form_columns = ["枠番", "進入コース", "選手名", "コース別スタート成績", "今回コースST出走数", "今回コース平均ST", "今回コース平均ST順位", "今回コースSTばらつき", "今回コースST順位ばらつき", "今回コースST上位3位率(%)", "今回コースF回数", "今回コースST安定度", "今回会場同コース平均ST", "今回コースST評価", "コース別ST評価補正"]
                 start_form_view = ranking[[column for column in start_form_columns if column in ranking.columns]].copy()
                 st.dataframe(start_form_view, use_container_width=True, hide_index=True)
-                st.caption("1〜6コースごとの平均ST・平均ST順位・STのばらつきを表示。今回の進入コースの選手平均STを、今回会場の同コース平均と比較。選手側5走以上・会場側10走以上ある場合だけ、予想への補正を最大約1%反映。STはフライングを除いた有効データで集計するよ。")
+                st.caption("1〜6コースごとの平均ST・平均ST順位・STのばらつきを表示。順位のばらつき・上位3位率・F回数も確認。5走以上ある場合に安定度を判定し、予想への補正は速度と安定性を合わせて最大約1%。ST平均はフライングを除いた有効データで集計し、F回数は別に表示するよ。")
 
                 st.markdown("### 選手の今回会場との相性")
                 venue_form_columns = [
