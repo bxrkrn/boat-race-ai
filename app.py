@@ -619,6 +619,67 @@ def main():
         return result
 
 
+    def get_player_season_form(history, registration, current_course):
+        """選手の季節別成績と、今季・今回コースの成績を集計。"""
+        empty = {
+            "季節別成績": "データ不足",
+            "今季同コース出走数": 0,
+            "今季同コース1着率(%)": np.nan,
+            "今季同コース2連対率(%)": np.nan,
+            "今季同コース3連対率(%)": np.nan,
+            "今季同コース比較": "データ不足",
+        }
+        if history.empty or "登録番号" not in history.columns:
+            return empty
+        rows = history[history["登録番号"].astype(str) == str(registration)].copy()
+        if rows.empty:
+            return empty
+        dates = pd.to_datetime(rows["日付"], errors="coerce")
+        rows["季節"] = dates.dt.month.apply(
+            lambda month: season_name(int(month)) if pd.notna(month) else "不明"
+        )
+        rows["着順数値"] = pd.to_numeric(rows["着順"], errors="coerce")
+        summaries = []
+        for season, group in rows[rows["季節"] != "不明"].groupby("季節"):
+            places = group["着順数値"]
+            summaries.append(
+                f"{season}: {len(group)}走・1着{(places == 1).mean() * 100:.1f}%"
+                f"・2連対{(places <= 2).mean() * 100:.1f}%"
+                f"・3連対{(places <= 3).mean() * 100:.1f}%"
+            )
+        empty["季節別成績"] = " / ".join(summaries) if summaries else "データ不足"
+        current_season = season_name(TODAY.month)
+        season_rows = rows[rows["季節"] == current_season]
+        course_rows = season_rows[
+            pd.to_numeric(season_rows["本番コース"], errors="coerce") == int(current_course)
+        ]
+        count = len(course_rows)
+        empty["今季同コース出走数"] = count
+        if count:
+            places = course_rows["着順数値"]
+            empty["今季同コース1着率(%)"] = round(float((places == 1).mean() * 100), 1)
+            empty["今季同コース2連対率(%)"] = round(float((places <= 2).mean() * 100), 1)
+            empty["今季同コース3連対率(%)"] = round(float((places <= 3).mean() * 100), 1)
+        if count >= 5:
+            all_course = rows[
+                pd.to_numeric(rows["本番コース"], errors="coerce") == int(current_course)
+            ]
+            if len(all_course) >= 5:
+                overall_rate = float((all_course["着順数値"] <= 3).mean() * 100)
+                seasonal_rate = empty["今季同コース3連対率(%)"]
+                difference = seasonal_rate - overall_rate
+                empty["今季同コース比較"] = (
+                    f"通常より高い（+{difference:.1f}pt）" if difference >= 5 else
+                    f"通常より低い（{difference:.1f}pt）" if difference <= -5 else
+                    "通常と同程度"
+                )
+            else:
+                empty["今季同コース比較"] = "通常成績との比較データ不足"
+        else:
+            empty["今季同コース比較"] = "出走数不足（5走未満）"
+        return empty
+
+
     def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history, model):
         race = race_df.copy().sort_values("枠番").reset_index(drop=True)
         X = race.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan)
@@ -643,6 +704,7 @@ def main():
                 ]
             hist = player.iloc[0] if not player.empty else None
             recent = get_recent_form(history, registration, course)
+            seasonal = get_player_season_form(history, registration, course)
             recent_avg_st = num(recent.get("直近10走平均ST"))
             baseline_avg_st = num(hist.get("平均ST")) if hist is not None else np.nan
             if pd.notna(recent_avg_st) and pd.notna(baseline_avg_st):
@@ -900,6 +962,12 @@ def main():
                 p2 = p2 * (1 - recent_weight) + (num(recent.get("直近10走2連対率(%)"), 33.3) / 100) * recent_weight
                 p3 = p3 * (1 - recent_weight) + (num(recent.get("直近10走3連対率(%)"), 50.0) / 100) * recent_weight
 
+            # 今季の同コース成績が5走以上ある場合だけ、3連対率を最大約1%反映。
+            seasonal_count = int(seasonal.get("今季同コース出走数", 0))
+            if seasonal_count >= 5 and pd.notna(num(seasonal.get("今季同コース3連対率(%)"))):
+                seasonal_rate = num(seasonal.get("今季同コース3連対率(%)"))
+                p3 = p3 * 0.99 + (seasonal_rate / 100) * 0.01
+
             # 選手のコース別実績を、同じ会場・同じコースの勝ち方傾向と比較する。
             technique_factor = 1.0
             preferred_share = np.nan
@@ -974,6 +1042,7 @@ def main():
                 "直近同コース2連対率(%)": num(hist.get("2連対率(%)")) if hist is not None else np.nan,
                 "直近同コース3連対率(%)": num(hist.get("3連対率(%)")) if hist is not None else np.nan,
                 "得意な展開": technique_label,
+                **seasonal,
                 "得意展開の勝ち方割合(%)": round(preferred_share, 1) if pd.notna(preferred_share) else np.nan,
                 "会場同コース勝ち方割合(%)": round(venue_style_rate, 1) if pd.notna(venue_style_rate) else np.nan,
                 "選手と会場の差(ポイント)": round(style_gap, 1) if pd.notna(style_gap) else np.nan,
@@ -1614,6 +1683,20 @@ def main():
                     "3・4コースはまくり系、5・6コースはまくり系・差しの勝ち方を確認。"
                     "同コース3走以上から参考表示し、少数データには「参考」を付けるよ。予想への補正は最大約1%に抑えているよ。"
                     "これは展開の断定ではなく、過去の勝ち方の参考情報だよ。"
+                )
+
+                st.markdown("### 選手の季節別成績")
+                season_columns = [
+                    "枠番", "進入コース", "選手名", "季節別成績",
+                    "今季同コース出走数", "今季同コース1着率(%)",
+                    "今季同コース2連対率(%)", "今季同コース3連対率(%)",
+                    "今季同コース比較",
+                ]
+                season_view = ranking[[column for column in season_columns if column in ranking.columns]].copy()
+                st.dataframe(season_view, use_container_width=True, hide_index=True)
+                st.caption(
+                    "過去データ期間内に確認できた季節だけを表示。今季の今回コース成績は5走以上ある場合だけ比較し、"
+                    "3連対率を予想へ最大約1%反映するよ。過去180日分では4季すべてのデータが揃わない場合があるよ。"
                 )
 
                 st.markdown("### 直近10走の調子")
