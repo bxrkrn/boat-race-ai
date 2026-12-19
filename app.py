@@ -1405,6 +1405,28 @@ def main():
         scores = scores.sort_values("評価スコア", ascending=False).reset_index(drop=True)
         scores["順位"] = np.arange(1, len(scores) + 1)
 
+        # 各艇の注意材料を一覧化。予想スコアそのものには追加補正しない。
+        def summarize_boat_risks(row):
+            risks = []
+            if pd.isna(row.get("展示タイム")) or pd.isna(row.get("展示ST")):
+                risks.append("展示データ不足")
+            if num(row.get("過去同コース出走数"), 0) < 3:
+                risks.append("同コース実績不足")
+            if str(row.get("スタート事故リスク", "")) in ["注意", "高い", "要注意", "高リスク"]:
+                risks.append("Fリスク")
+            if str(row.get("今回コースST安定度", "")) in ["不安定", "ばらつき大"]:
+                risks.append("ST不安定")
+            if num(row.get("今回コース直近5走数"), 0) < 5:
+                risks.append("近況データ少")
+            if integer(row.get("枠番"), 0) != integer(row.get("進入コース"), 0):
+                risks.append("進入変更")
+            return "・".join(risks) if risks else "目立つ注意材料なし"
+
+        scores["注意材料"] = scores.apply(summarize_boat_risks, axis=1)
+        scores["注意レベル"] = scores["注意材料"].apply(
+            lambda value: "高" if value.count("・") >= 2 else ("中" if value != "目立つ注意材料なし" else "低")
+        )
+
         by_lane = {int(row["枠番"]): row for _, row in scores.iterrows()}
         combos = []
         venue_name = str(race.iloc[0]["レース場"])
@@ -1902,13 +1924,14 @@ def main():
                 st.markdown("### 選手評価ランキング")
                 ranking_cols = [
                     "順位", "枠番", "進入コース", "選手名", "評価スコア",
-                    "1着評価", "2着評価", "3着評価", "展示タイム", "展示ST",
+                    "1着評価", "2着評価", "3着評価", "注意レベル", "注意材料", "展示タイム", "展示ST",
                     "展示STと過去同コース平均の差", "展示ST本人比較",
                     "過去同コース出走数", "過去同コース1着率(%)",
                     "過去同コース3連対率(%)", "過去同コース平均ST順位",
                     "過去同コースSTばらつき", "ST有効回数", "スタート評価補正",
                 ]
                 st.dataframe(ranking[ranking_cols].round(3), use_container_width=True, hide_index=True)
+                st.caption("注意レベルは展示データ不足・同コース実績不足・Fリスク・ST不安定・近況データ不足・進入変更を表示。買い目の確率を保証するものではなく、予想を見るときの確認用だよ。")
 
                 st.markdown("### 予想に使えるデータの充実度")
                 exhibition_complete = int(
