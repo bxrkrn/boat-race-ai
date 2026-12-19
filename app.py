@@ -1978,6 +1978,27 @@ def main():
                     hide_index=True,
                 )
 
+                # 予想の強さではなく、今回参照できるデータのそろい具合を段階表示する。
+                coverage_rates = [
+                    exhibition_complete / 6,
+                    player_complete / 6,
+                    motor_complete / 6,
+                    history_complete / 6,
+                    min(venue_samples / 20, 1.0),
+                ]
+                data_coverage_score = round(sum(coverage_rates) / len(coverage_rates) * 100)
+                if data_coverage_score >= 85:
+                    data_coverage_label = "充実"
+                elif data_coverage_score >= 65:
+                    data_coverage_label = "標準"
+                else:
+                    data_coverage_label = "不足あり"
+                st.metric("今回のデータ充実度", f"{data_coverage_label}（{data_coverage_score}点／100）")
+                st.caption(
+                    "展示・選手・モーター・同コース実績・会場集計の取得状況を均等に集計した目安だよ。"
+                    "的中率や買い目の強さを示す点数ではないよ。"
+                )
+
                 caution_items = []
                 if exhibition_complete < 6:
                     caution_items.append(f"展示データがそろっているのは{exhibition_complete}/6艇")
