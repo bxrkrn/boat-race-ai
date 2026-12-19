@@ -2078,6 +2078,24 @@ def main():
                 )
                 st.caption("評価値は今回の6艇の中で比較するための目安で、実際の着順確率ではないよ。順位の数字が小さいほど、その着順の評価が高いよ。")
 
+                st.markdown("#### 着順ごとの有力候補トップ3")
+                candidate_columns = st.columns(3)
+                for column, (score_column, heading) in zip(
+                    candidate_columns,
+                    [("1着評価", "1着候補"), ("2着評価", "2着候補"), ("3着評価", "3着候補")],
+                ):
+                    candidates = ranking.sort_values(score_column, ascending=False).head(3).copy()
+                    candidates["候補"] = candidates.apply(
+                        lambda item: f"{int(item['枠番'])}号艇 {item['選手名']}", axis=1
+                    )
+                    with column:
+                        st.markdown(f"**{heading}**")
+                        st.dataframe(
+                            candidates[["候補", score_column]].rename(columns={score_column: "評価"}),
+                            use_container_width=True,
+                            hide_index=True,
+                        )
+
                 st.markdown("### 選手ごとの得意な展開・勝ち方")
                 style_columns = [
                     "枠番", "進入コース", "選手名", "得意な展開",
