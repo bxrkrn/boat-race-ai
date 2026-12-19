@@ -1280,6 +1280,75 @@ def main():
                         st.info("本線・穴候補には、進入変更のある艇は含まれていないよ。")
                 st.caption("進入変更が直前に発生・変更された場合は、最新の公式展示進入を確認してから予想し直してね。")
 
+                st.markdown("### 予想の偏り・弱点チェック")
+                audit_rows = []
+                main_bets = st.session_state["last_main"]
+                first_course_rows = ranking[ranking["進入コース"] == 1]
+                if not first_course_rows.empty and main_bets:
+                    first_course_boat = int(first_course_rows.iloc[0]["枠番"])
+                    first_count = sum(1 for combo, _ in main_bets if int(combo[0]) == first_course_boat)
+                    first_share = first_count / len(main_bets) * 100
+                    if first_share >= 75:
+                        status = "注意：1着候補が集中"
+                        detail = f"{first_course_boat}号艇が本線の{len(main_bets)}点中{first_count}点（{first_share:.0f}%）で1着。逃げ以外の展開も見直してね。"
+                    elif first_share <= 25:
+                        status = "確認：1コースの1着が少なめ"
+                        detail = f"{first_course_boat}号艇が1着の本線は{first_count}/{len(main_bets)}点。1コース評価と他艇の評価を再確認。"
+                    else:
+                        status = "大きな偏りなし"
+                        detail = f"{first_course_boat}号艇が1着の本線は{first_count}/{len(main_bets)}点（{first_share:.0f}%）。"
+                    audit_rows.append({"チェック項目": "1コース艇への1着集中", "判定": status, "確認内容": detail})
+
+                late_st_boats = []
+                for _, boat in ranking.iterrows():
+                    avg_st = num(boat.get("平均ST"))
+                    show_st = num(boat.get("展示ST"))
+                    if pd.notna(avg_st) and pd.notna(show_st) and show_st - avg_st >= 0.04:
+                        late_st_boats.append(f"{int(boat['枠番'])}号艇（平均{avg_st:.2f}→展示{show_st:.2f}）")
+                audit_rows.append({
+                    "チェック項目": "展示STと平均STの差",
+                    "判定": "注意：展示STが平均より遅い艇あり" if late_st_boats else "大きな差は未検出",
+                    "確認内容": "／".join(late_st_boats) if late_st_boats else "平均STより0.04以上遅い展示STは見つからなかったよ（欠損データは比較対象外）。",
+                })
+
+                player_motor_conflicts = []
+                if "全国勝率" in ranking.columns and "モーター2連対率" in ranking.columns:
+                    player_rank = ranking["全国勝率"].rank(ascending=False, method="min")
+                    motor_rank = ranking["モーター2連対率"].rank(ascending=False, method="min")
+                    for idx, boat in ranking.iterrows():
+                        if pd.notna(player_rank.loc[idx]) and pd.notna(motor_rank.loc[idx]):
+                            gap = abs(int(player_rank.loc[idx]) - int(motor_rank.loc[idx]))
+                            if gap >= 3:
+                                player_motor_conflicts.append(
+                                    f"{int(boat['枠番'])}号艇（選手成績{int(player_rank.loc[idx])}位／モーター{int(motor_rank.loc[idx])}位）"
+                                )
+                audit_rows.append({
+                    "チェック項目": "選手成績とモーター成績の差",
+                    "判定": "注意：評価に差がある艇あり" if player_motor_conflicts else "大きな順位差は未検出",
+                    "確認内容": "／".join(player_motor_conflicts) if player_motor_conflicts else "全国勝率とモーター2連対率の順位差が3位以上の艇は見つからなかったよ。",
+                })
+
+                missing_exhibition = int((ranking["展示タイム"].isna() | ranking["展示ST"].isna()).sum())
+                missing_motor = int(ranking["モーター2連対率"].isna().sum())
+                changed_boat_count = int((ranking["枠番"] != ranking["進入コース"]).sum())
+                missing_notes = []
+                if missing_exhibition:
+                    missing_notes.append(f"展示タイム・展示STのどちらかが未取得 {missing_exhibition}艇")
+                if missing_motor:
+                    missing_notes.append(f"モーター2連対率が未取得 {missing_motor}艇")
+                if changed_boat_count:
+                    missing_notes.append(f"進入変更 {changed_boat_count}艇")
+                audit_rows.append({
+                    "チェック項目": "データ不足・進入変更",
+                    "判定": "注意あり" if missing_notes else "確認できる範囲で問題なし",
+                    "確認内容": "／".join(missing_notes) if missing_notes else "展示・モーターの主要データ欠損や進入変更は見つからなかったよ。",
+                })
+                st.dataframe(pd.DataFrame(audit_rows), use_container_width=True, hide_index=True)
+                st.caption(
+                    "このチェックは予想の偏りや確認漏れを見つける補助機能だよ。"
+                    "警告が出ても買い目が間違いとは限らず、警告がなくても的中を保証しないよ。"
+                )
+
                 st.markdown("### 本線 3連単")
                 main_data = pd.DataFrame([
                     {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
