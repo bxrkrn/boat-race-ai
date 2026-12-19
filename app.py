@@ -2057,6 +2057,24 @@ def main():
                     "会場集計は20レース以上ある場合だけ予想補正に利用しているよ。"
                 )
 
+                # 本命候補の注意材料を独立表示して、軸にする際の不安要素を確認しやすくする。
+                st.markdown("### 本命候補の崩れ要因チェック")
+                if not ranking.empty:
+                    top_pick = ranking.sort_values("評価スコア", ascending=False).iloc[0]
+                    top_name = str(top_pick.get("選手名", ""))
+                    top_boat = int(top_pick.get("枠番", 0))
+                    top_risk = str(top_pick.get("注意レベル", "中"))
+                    top_reasons = str(top_pick.get("注意材料", "目立つ注意材料なし"))
+                    st.metric("総合評価1位", f"{top_boat}号艇 {top_name}", f"注意レベル：{top_risk}")
+                    st.write(f"確認したい材料：{top_reasons}")
+                    if top_risk == "高":
+                        st.warning("本命候補に複数の不安材料があるよ。1着固定にする前に、2・3着候補や別の1着候補も比較してね。")
+                    elif top_risk == "中":
+                        st.info("本命候補にも確認点があるよ。展示や進入の最新情報を見てから軸を決めてね。")
+                    else:
+                        st.success("今回のチェック項目では目立つ注意材料は少ないよ。ただし、低リスクでも的中を保証するものではないよ。")
+                    st.caption("注意レベルはデータ不足・Fリスク・ST不安定・進入変更などの確認用で、実際に着外になる確率ではないよ。")
+
                 st.markdown("### 6艇の着順別評価比較")
                 placement_compare = ranking[
                     ["枠番", "進入コース", "選手名", "1着評価", "2着評価", "3着評価"]
