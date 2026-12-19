@@ -1308,9 +1308,10 @@ def main():
                         item = saved_ranking.loc[int(boat_no)]
                         role_col = {1: "1着評価", 2: "2着評価", 3: "3着評価"}[position]
                         role_rank = int(
-                            st.session_state["last_ranking"][role_col]
+                            st.session_state["last_ranking"]
+                            .set_index("枠番")[role_col]
                             .rank(ascending=False, method="min")
-                            .loc[item.name]
+                            .loc[int(boat_no)]
                         )
                         details = {
                             "3連単": "-".join(map(str, combo)),
