@@ -1754,10 +1754,13 @@ def main():
         frame_values = history_check["枠番チェック"]
         missing_items = int(finish_values.isna().sum() + frame_values.isna().sum())
         missing_race_ids = int(history_check["レースID"].isna().sum())
-        out_of_range_items = int(
-            (finish_values.notna() & ~finish_values.between(1, 6)).sum()
-            + (frame_values.notna() & ~frame_values.between(1, 6)).sum()
+        invalid_finish_values = finish_values.notna() & (
+            ~finish_values.between(1, 6) | (finish_values % 1 != 0)
         )
+        invalid_frame_values = frame_values.notna() & (
+            ~frame_values.between(1, 6) | (frame_values % 1 != 0)
+        )
+        out_of_range_items = int(invalid_finish_values.sum() + invalid_frame_values.sum())
         invalid_items = missing_items + out_of_range_items + missing_race_ids
         history_check["登録番号チェック"] = history_check["登録番号"].fillna("").astype(str).str.strip()
         history_check.loc[history_check["登録番号チェック"].isin(["", "nan", "None"]), "登録番号チェック"] = np.nan
@@ -1782,7 +1785,7 @@ def main():
         integrity_cols[2].metric("不正な項目数", f"{invalid_items:,}")
         st.caption(
             f"内訳：着順・枠番の欠損 {missing_items:,}項目｜"
-            f"1〜6以外の値 {out_of_range_items:,}項目｜レースID欠損 {missing_race_ids:,}件｜"
+            f"1〜6以外・小数値 {out_of_range_items:,}項目｜レースID欠損 {missing_race_ids:,}件｜"
             f"登録番号欠損 {racer_id_issues:,}件。"
             "同じレース内で登録番号が重複している場合も、形式に問題のあるレースとして数えるよ。"
         )
