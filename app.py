@@ -2161,6 +2161,7 @@ def main():
                     st.session_state["last_main"] = main
                     st.session_state["last_upset"] = upset
                     st.session_state["last_all"] = all_combos
+                    st.session_state["last_input_snapshot"] = race_df.copy()
                     st.session_state["last_race"] = selected_label
         
             if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
@@ -2190,6 +2191,15 @@ def main():
                         file_name=f"{selected_label}_買い目.csv",
                         mime="text/csv",
                         key="download_prediction_tickets"
+                    )
+                input_snapshot = st.session_state.get("last_input_snapshot")
+                if isinstance(input_snapshot, pd.DataFrame) and not input_snapshot.empty:
+                    st.download_button(
+                        "📥 予想に使った出走・展示データをCSV保存",
+                        data=input_snapshot.to_csv(index=False).encode("utf-8-sig"),
+                        file_name=f"{selected_label}_予想入力データ.csv",
+                        mime="text/csv",
+                        key="download_prediction_input_snapshot"
                     )
                 st.download_button(
                     "📥 6艇の評価ランキングをCSV保存",
