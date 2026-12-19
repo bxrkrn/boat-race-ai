@@ -803,7 +803,7 @@ with tab_venues:
         st.dataframe(venue_stats.sort_values("1コース逃げ率(%)", ascending=False), use_container_width=True, hide_index=True)
 
         st.bar_chart(venue_stats.set_index("レース場")["1コース逃げ率(%)"])
-　　　　　st.bar_chart(venue_stats.set_index("レース場")["2コース逃がし率(%)"])
+st.bar_chart(venue_stats.set_index("レース場")["2コース逃がし率(%)"])
     st.subheader("1コースが逃げた後の2・3着コース")
 
     if after_escape_stats.empty:
