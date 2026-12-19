@@ -2545,6 +2545,24 @@ def main():
                 ])
                 st.dataframe(main_data, use_container_width=True, hide_index=True)
 
+                # 本線上位買い目への評価集中度を確認
+                if not main_data.empty:
+                    main_values = main_data["参考評価(%)"].astype(float).tolist()
+                    top_three_sum = sum(main_values[:3])
+                    all_main_sum = sum(main_values)
+                    top_three_share = top_three_sum / all_main_sum * 100 if all_main_sum > 0 else 0.0
+                    st.markdown("#### 本線買い目の評価集中度")
+                    metric_cols = st.columns(2)
+                    metric_cols[0].metric("上位3点の評価割合", f"{top_three_share:.1f}%")
+                    metric_cols[1].metric("本線全体の参考評価合計", f"{all_main_sum:.1f}%")
+                    if top_three_share >= 50:
+                        st.info("上位3点に評価が集まっている構成だよ。")
+                    elif top_three_share >= 35:
+                        st.info("上位3点と残りの買い目に、ほどよく評価が分かれている構成だよ。")
+                    else:
+                        st.info("評価が複数の買い目に分散している構成だよ。")
+                    st.caption("これは表示中の本線買い目内での評価配分。的中確率や資金配分を示すものではないよ。")
+
                 st.markdown("### 買い目の根拠")
                 reason_rows = []
                 for combo, probability in st.session_state["last_main"]:
