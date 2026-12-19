@@ -456,6 +456,28 @@ def main():
                 p2 = min(0.9, max(0.02, 0.15 + p1 * 0.55))
                 p3 = min(0.9, max(0.02, 0.22 + p1 * 0.35))
 
+            # 実際の進入コースを枠番より優先して評価する。
+            # 前付けで内側へ入った艇は内コースの利点を、外へ回った艇は外コースの条件を反映。
+            course = max(1, min(6, integer(course, entry)))
+            course_factors = {
+                1: (1.08, 1.05, 1.03),
+                2: (1.03, 1.04, 1.03),
+                3: (1.00, 1.02, 1.02),
+                4: (0.98, 1.00, 1.01),
+                5: (0.95, 0.98, 1.00),
+                6: (0.92, 0.96, 0.98),
+            }
+            course_p1, course_p2, course_p3 = course_factors[course]
+            p1 *= course_p1
+            p2 *= course_p2
+            p3 *= course_p3
+
+            # 枠番と進入コースが違う場合は、進入変更として少しだけ評価を調整。
+            # 進入コース側の有利不利は上のコース係数で反映済み。
+            if course != entry:
+                p1 *= 1.01 if course < entry else 0.99
+                p2 *= 1.005 if course < entry else 0.995
+
             # 会場ごとの逃げ率・逃がし率を予想へ反映（対象数が少ない場合は使わない）
             venue_escape_rate = np.nan
             venue_let_escape_rate = np.nan
@@ -644,8 +666,10 @@ def main():
         
             changes = race_df[race_df["枠番"] != race_df["進入コース"]]
             if not changes.empty:
-                st.warning("前付け・進入変化の可能性あり")
+                st.warning("前付け・進入変化あり：枠番ではなく、表示された進入コースを予想評価に使用するよ。")
                 st.dataframe(changes[["枠番", "選手名", "進入コース"]], use_container_width=True, hide_index=True)
+            else:
+                st.caption("進入コースは枠番どおりとして評価。展示前後に進入が変わった場合は公式情報を確認してね。")
         
             venue = str(selected["レース場"])
             if not venue_stats.empty:
