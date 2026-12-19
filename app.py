@@ -89,7 +89,7 @@ def main():
     @st.cache_data(ttl=600, show_spinner=False)
     def get_json(url):
         try:
-            response = requests.get(url, timeout=12)
+            response = requests.get(url, timeout=8)
             response.raise_for_status()
             return response.json()
         except Exception:
@@ -230,13 +230,21 @@ def main():
     def get_history(days):
         targets = [TODAY - timedelta(days=offset) for offset in range(1, int(days) + 1)]
         rows = []
-        with ThreadPoolExecutor(max_workers=12) as pool:
+        progress = st.progress(0, text="過去データを取得中...")
+        completed = 0
+        with ThreadPoolExecutor(max_workers=4) as pool:
             futures = [pool.submit(fetch_history_day, day) for day in targets]
             for future in as_completed(futures):
                 try:
                     rows.extend(future.result())
                 except Exception:
-                    continue
+                    pass
+                completed += 1
+                progress.progress(
+                    completed / max(len(futures), 1),
+                    text=f"過去データを取得中... {completed}/{len(futures)}日"
+                )
+        progress.empty()
         history = pd.DataFrame(rows)
         if history.empty:
             return history
@@ -537,11 +545,19 @@ def main():
             history_df = pd.DataFrame()
             st.warning(f"過去データの取得中に問題が起きたよ：{type(error).__name__}")
 
-    player_stats = make_player_stats(history_df)
-    venue_stats = make_venue_stats(history_df)
-    venue_course_stats = make_venue_course_stats(history_df)
-    after_escape_stats = make_after_escape_stats(history_df)
-    technique_stats = make_technique_stats(history_df)
+    try:
+        player_stats = make_player_stats(history_df)
+        venue_stats = make_venue_stats(history_df)
+        venue_course_stats = make_venue_course_stats(history_df)
+        after_escape_stats = make_after_escape_stats(history_df)
+        technique_stats = make_technique_stats(history_df)
+    except Exception as error:
+        st.error(f"データ集計でエラーが発生したよ：{type(error).__name__}: {error}")
+        player_stats = pd.DataFrame()
+        venue_stats = pd.DataFrame()
+        venue_course_stats = pd.DataFrame()
+        after_escape_stats = pd.DataFrame()
+        technique_stats = pd.DataFrame()
 
     with st.spinner("過去データから予想モデルを学習中..."):
         try:
