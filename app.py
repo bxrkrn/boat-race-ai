@@ -685,8 +685,43 @@ def main():
         combos = [(combo, value / total * 100) for combo, value in combos]
         combos.sort(key=lambda item: item[1], reverse=True)
         main = combos[:8]
+        main_combo_set = {tuple(item[0]) for item in main}
         top_first = int(scores.iloc[0]["枠番"])
-        upset = [item for item in combos if item[0][0] != top_first][:5]
+
+        # 穴候補は本線との重複を除外し、1着艇が偏らないように選ぶ。
+        non_main = [
+            item for item in combos
+            if tuple(item[0]) not in main_combo_set
+        ]
+        upset_pool = [item for item in non_main if int(item[0][0]) != top_first]
+        # まず1着艇ごとに上位候補を1点ずつ採用し、展開の幅を確保。
+        upset = []
+        used_first_boats = set()
+        for item in upset_pool:
+            first_boat = int(item[0][0])
+            if first_boat not in used_first_boats:
+                upset.append(item)
+                used_first_boats.add(first_boat)
+            if len(upset) >= 5:
+                break
+        # 5艇に満たない場合は、重複しない候補を評価順で補充。
+        if len(upset) < 5:
+            selected_combos = {tuple(item[0]) for item in upset}
+            for item in upset_pool:
+                if tuple(item[0]) not in selected_combos:
+                    upset.append(item)
+                    selected_combos.add(tuple(item[0]))
+                if len(upset) >= 5:
+                    break
+        # 非1号艇の候補だけで5点に届かない場合も、本線と重複しない候補から補う。
+        if len(upset) < 5:
+            selected_combos = {tuple(item[0]) for item in upset}
+            for item in non_main:
+                if tuple(item[0]) not in selected_combos:
+                    upset.append(item)
+                    selected_combos.add(tuple(item[0]))
+                if len(upset) >= 5:
+                    break
 
         # 買い目ごとの根拠を、実際に使った選手評価と会場別の組み合わせ傾向から作成。
         combo_reasons = {}
@@ -1424,12 +1459,22 @@ def main():
                 )
                 st.caption("強み・不安材料は出走艇同士の比較と取得データに基づく目安。未取得項目や中央値付近は評価できない場合があるよ。的中を保証するものではないよ。")
 
-                st.markdown("### 穴候補 3連単")
+                st.markdown("### 本線から漏れた有力候補・穴候補 3連単")
                 upset_data = pd.DataFrame([
-                    {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
+                    {
+                        "順位": i,
+                        "3連単": "-".join(map(str, combo)),
+                        "1着艇": f"{int(combo[0])}号艇",
+                        "参考評価(%)": round(prob, 2),
+                        "選定理由": "本線8点とは重複しない候補。1着艇の展開違いも確認するため選出",
+                    }
                     for i, (combo, prob) in enumerate(st.session_state["last_upset"], 1)
                 ])
                 st.dataframe(upset_data, use_container_width=True, hide_index=True)
+                st.caption(
+                    "穴候補は本線と同じ買い目を除外し、まず1着艇が異なる候補を優先しているよ。"
+                    "2着・3着も含めた全組み合わせの評価順から選んでいるけど、的中率を保証するものではないよ。"
+                )
         
                 # 3号艇の壁・4号艇の攻め足は、展示STと展示タイム等からの参考判定
                 three = race_df[race_df["進入コース"] == 3]
