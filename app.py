@@ -1831,6 +1831,10 @@ def main():
             history_check["着順チェック"].notna()
             & history_check.duplicated(["レースID", "着順チェック"], keep=False)
         ).sum())
+        exact_duplicate_rows = int(history_check.duplicated(
+            ["レースID", "登録番号チェック", "枠番チェック", "本番コースチェック", "着順チェック"],
+            keep=False
+        ).sum())
         duplicate_detail = (
             duplicate_racer_rows + duplicate_frame_rows
             + duplicate_course_rows + duplicate_finish_rows
@@ -1867,8 +1871,9 @@ def main():
         )
         st.caption(
             f"重複行の検出：登録番号 {duplicate_racer_rows:,}行｜枠番 {duplicate_frame_rows:,}行｜"
-            f"本番コース {duplicate_course_rows:,}行｜着順 {duplicate_finish_rows:,}行。"
-            "同じレース内で同じ値が複数回記録されていないかを確認しているよ。"
+            f"本番コース {duplicate_course_rows:,}行｜着順 {duplicate_finish_rows:,}行｜"
+            f"同一内容の重複行 {exact_duplicate_rows:,}行。"
+            "同じレース内で同じ値や同一内容が複数回記録されていないかを確認しているよ。"
         )
         if malformed_races == 0 and invalid_items == 0:
             st.success("過去結果は6艇分・1〜6着の形式でそろっているよ。")
