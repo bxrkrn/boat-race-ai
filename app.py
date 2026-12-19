@@ -33,7 +33,7 @@ PARTS = {1: "ピストン", 2: "ピストンリング", 3: "電気一式", 4: "�
 TODAY = datetime.now(ZoneInfo("Asia/Tokyo")).date()
 
 FEATURES = [
-    "枠番", "進入コース", "級別", "年齢", "体重", "F回数", "L回数",
+    "枠番", "進入コース", "級別番号", "年齢", "体重", "F回数", "L回数",
     "全国勝率", "全国2連対率", "全国3連対率", "当地勝率", "当地2連対率",
     "当地3連対率", "モーター2連対率", "モーター3連対率", "ボート2連対率",
     "ボート3連対率", "平均ST", "展示タイム", "展示ST", "チルト",
@@ -246,15 +246,15 @@ def make_player_stats(history):
     if history.empty:
         return pd.DataFrame()
     group = history.groupby(["登録番号", "選手名", "本番コース"], dropna=False)
-    stats = group.agg(
-        出走数=("着順", "count"),
-        1着数=("着順", lambda x: int((x == 1).sum())),
-        2着数=("着順", lambda x: int((x == 2).sum())),
-        3着数=("着順", lambda x: int((x == 3).sum())),
-        平均ST=("ST", "mean"),
-        平均ST順位=("ST順位", "mean"),
-        F回数=("ST", lambda x: int((x < 0).sum())),
-    ).reset_index()
+    stats = group.agg(**{
+        "出走数": ("着順", "count"),
+        "1着数": ("着順", lambda x: int((x == 1).sum())),
+        "2着数": ("着順", lambda x: int((x == 2).sum())),
+        "3着数": ("着順", lambda x: int((x == 3).sum())),
+        "平均ST": ("ST", "mean"),
+        "平均ST順位": ("ST順位", "mean"),
+        "F回数": ("ST", lambda x: int((x < 0).sum())),
+    }).reset_index()
     stats["1着率(%)"] = stats["1着数"] / stats["出走数"] * 100
     stats["2連対率(%)"] = (stats["1着数"] + stats["2着数"]) / stats["出走数"] * 100
     stats["3連対率(%)"] = (stats["1着数"] + stats["2着数"] + stats["3着数"]) / stats["出走数"] * 100
@@ -317,14 +317,14 @@ def make_venue_stats(history):
 def make_venue_course_stats(history):
     if history.empty:
         return pd.DataFrame()
-    stats = history.groupby(["レース場", "本番コース"]).agg(
-        出走数=("着順", "count"),
-        1着数=("着順", lambda x: int((x == 1).sum())),
-        2着数=("着順", lambda x: int((x == 2).sum())),
-        3着数=("着順", lambda x: int((x == 3).sum())),
-        平均ST=("ST", "mean"),
-        平均ST順位=("ST順位", "mean"),
-    ).reset_index()
+    stats = history.groupby(["レース場", "本番コース"]).agg(**{
+        "出走数": ("着順", "count"),
+        "1着数": ("着順", lambda x: int((x == 1).sum())),
+        "2着数": ("着順", lambda x: int((x == 2).sum())),
+        "3着数": ("着順", lambda x: int((x == 3).sum())),
+        "平均ST": ("ST", "mean"),
+        "平均ST順位": ("ST順位", "mean"),
+    }).reset_index()
     stats["1着率(%)"] = stats["1着数"] / stats["出走数"] * 100
     stats["2連対率(%)"] = (stats["1着数"] + stats["2着数"]) / stats["出走数"] * 100
     stats["3連対率(%)"] = (stats["1着数"] + stats["2着数"] + stats["3着数"]) / stats["出走数"] * 100
@@ -341,11 +341,11 @@ def make_after_escape_stats(history):
     ids = set(escaped["レースID"])
     after = history[history["レースID"].isin(ids)]
     after = after[after["本番コース"].isin([2, 3, 4, 5, 6])]
-    stats = after.groupby(["レース場", "本番コース"]).agg(
-        出走数=("着順", "count"),
-        2着数=("着順", lambda x: int((x == 2).sum())),
-        3着数=("着順", lambda x: int((x == 3).sum())),
-    ).reset_index()
+    stats = after.groupby(["レース場", "本番コース"]).agg(**{
+        "出走数": ("着順", "count"),
+        "2着数": ("着順", lambda x: int((x == 2).sum())),
+        "3着数": ("着順", lambda x: int((x == 3).sum())),
+    }).reset_index()
     stats["2着率(%)"] = stats["2着数"] / stats["出走数"] * 100
     stats["3着率(%)"] = stats["3着数"] / stats["出走数"] * 100
     return stats.round(2)
