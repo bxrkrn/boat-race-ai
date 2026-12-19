@@ -977,6 +977,86 @@ def main():
         
             if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
                 ranking = st.session_state["last_ranking"]
+
+                st.markdown("### 1号艇が逃げられない場合の展開チェック")
+                first_lane_rows = ranking[ranking["進入コース"] == 1]
+                scenario_rows = []
+                if not first_lane_rows.empty:
+                    first_boat = first_lane_rows.iloc[0]
+                    first_rank = int(ranking["1着評価"].rank(ascending=False, method="min").loc[first_boat.name])
+                    escape_rate = num(first_boat.get("会場1コース逃げ率(%)"))
+                    first_exhibition = num(first_boat.get("展示タイム"))
+                    first_st = num(first_boat.get("展示ST"))
+                    first_f = num(first_boat.get("F回数"), 0)
+                    escape_concerns = []
+                    escape_supports = []
+                    if first_rank >= 4:
+                        escape_concerns.append("1着評価順位が下位")
+                    else:
+                        escape_supports.append("1着評価順位は上位3位以内")
+                    if pd.notna(escape_rate):
+                        if escape_rate < 50:
+                            escape_concerns.append(f"会場の1コース逃げ率が低め（{escape_rate:.1f}%）")
+                        else:
+                            escape_supports.append(f"会場の1コース逃げ率 {escape_rate:.1f}%")
+                    if pd.notna(first_exhibition) and first_exhibition > num(ranking["展示タイム"].median()):
+                        escape_concerns.append("展示タイムが6艇の中央値より遅い")
+                    if pd.notna(first_st) and first_st > num(ranking["展示ST"].median()):
+                        escape_concerns.append("展示STが6艇の中央値より遅い")
+                    if first_f > 0:
+                        escape_concerns.append(f"F回数 {int(first_f)}回")
+                    st.write(f"1コース進入：{int(first_boat['枠番'])}号艇 {first_boat['選手名']}")
+                    st.write("逃げを支える材料：" + ("／".join(escape_supports) if escape_supports else "目立つ材料なし"))
+                    st.write("逃げ切りの不安材料：" + ("／".join(escape_concerns) if escape_concerns else "今回の比較では大きな不安材料なし"))
+
+                    for target_course, move_name in [(2, "差し候補"), (3, "まくり・まくり差し候補"), (4, "まくり・まくり差し候補")]:
+                        candidates = ranking[ranking["進入コース"] == target_course].copy()
+                        if candidates.empty:
+                            continue
+                        candidates = candidates.sort_values("1着評価", ascending=False)
+                        candidate = candidates.iloc[0]
+                        course_stats = venue_course_stats[
+                            (venue_course_stats["レース場"] == str(race_df.iloc[0]["レース場"]))
+                            & (venue_course_stats["本番コース"] == target_course)
+                        ] if not venue_course_stats.empty else pd.DataFrame()
+                        venue_first_rate = num(course_stats.iloc[0].get("1着率(%)")) if not course_stats.empty else np.nan
+                        candidate_reasons = [f"1着評価 {num(candidate.get('1着評価'), 0):.3f}"]
+                        if pd.notna(candidate.get("展示タイム")):
+                            candidate_reasons.append(f"展示 {num(candidate.get('展示タイム')):.2f}秒")
+                        if pd.notna(candidate.get("展示ST")):
+                            candidate_reasons.append(f"展示ST {num(candidate.get('展示ST')):.2f}")
+                        if pd.notna(venue_first_rate):
+                            candidate_reasons.append(f"会場の同コース1着率 {venue_first_rate:.1f}%")
+                        scenario_rows.append({
+                            "想定展開": move_name,
+                            "候補": f"{int(candidate['枠番'])}号艇 {candidate['選手名']}",
+                            "進入": f"{target_course}コース",
+                            "判断材料": "／".join(candidate_reasons),
+                        })
+                if scenario_rows:
+                    st.dataframe(pd.DataFrame(scenario_rows), use_container_width=True, hide_index=True)
+                    st.markdown("#### その展開での2・3着候補")
+                    alternative_rows = []
+                    for _, scenario in pd.DataFrame(scenario_rows).iterrows():
+                        candidate_boat = int(str(scenario["候補"]).split("号艇")[0])
+                        others = ranking[ranking["枠番"] != candidate_boat].copy()
+                        second = others.sort_values("2着評価", ascending=False).iloc[0]
+                        third_pool = others[others["枠番"] != second["枠番"]]
+                        third = third_pool.sort_values("3着評価", ascending=False).iloc[0]
+                        alternative_rows.append({
+                            "想定展開": scenario["想定展開"],
+                            "1着候補": scenario["候補"],
+                            "2着候補": f"{int(second['枠番'])}号艇 {second['選手名']}",
+                            "3着候補": f"{int(third['枠番'])}号艇 {third['選手名']}",
+                        })
+                    st.dataframe(pd.DataFrame(alternative_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.info("1〜4コースの進入データが不足しているため、展開候補を表示できないよ。")
+                st.caption(
+                    "これは1号艇の逃げ以外を想定した比較用シナリオだよ。差し・まくりの成立を直接判定するものではなく、"
+                    "候補は着順評価と会場コース実績から機械的に選んでいるよ。展示後の進入や気象も必ず確認してね。"
+                )
+
                 st.markdown("### 選手評価ランキング")
                 ranking_cols = [
                     "順位", "枠番", "進入コース", "選手名", "評価スコア",
