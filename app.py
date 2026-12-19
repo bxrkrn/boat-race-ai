@@ -2711,6 +2711,33 @@ def main():
                     st.caption("比較できる2艇ペアがまだないよ。")
                 st.caption("1着・2着の2艇を着順に関係なく集計しているよ。同じペアでも着順が違う場合があるので、的中確率を示すものではないよ。")
 
+                # 1着→2着の順番まで含めて、本線と穴候補を比較
+                st.markdown("#### 本線・穴候補の1着→2着ペア比較")
+                def count_ordered_first_second(combos):
+                    counts = {}
+                    for combo, _ in combos:
+                        if len(combo) == 3:
+                            pair = (int(combo[0]), int(combo[1]))
+                            counts[pair] = counts.get(pair, 0) + 1
+                    return counts
+                main_ordered_pairs = count_ordered_first_second(main_combos)
+                upset_ordered_pairs = count_ordered_first_second(upset_combos)
+                ordered_pair_rows = []
+                for pair in sorted(set(main_ordered_pairs) | set(upset_ordered_pairs)):
+                    m_count = main_ordered_pairs.get(pair, 0)
+                    u_count = upset_ordered_pairs.get(pair, 0)
+                    ordered_pair_rows.append({
+                        "1着→2着": f"{pair[0]}号艇 → {pair[1]}号艇",
+                        "本線の登場点数": m_count,
+                        "穴候補の登場点数": u_count,
+                        "判定": "両方に登場" if m_count and u_count else ("本線のみ" if m_count else "穴候補のみ"),
+                    })
+                if ordered_pair_rows:
+                    st.dataframe(pd.DataFrame(ordered_pair_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("比較できる1着→2着ペアがまだないよ。")
+                st.caption("こちらは1着と2着の順番を区別した集計だよ。登場点数は実際の的中確率を示すものではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
