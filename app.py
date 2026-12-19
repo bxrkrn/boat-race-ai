@@ -2738,6 +2738,33 @@ def main():
                     st.caption("比較できる1着→2着ペアがまだないよ。")
                 st.caption("こちらは1着と2着の順番を区別した集計だよ。登場点数は実際の的中確率を示すものではないよ。")
 
+                # 2着→3着の組み合わせを本線・穴候補で比較
+                st.markdown("#### 本線・穴候補の2着→3着ペア比較")
+                def count_ordered_second_third(combos):
+                    counts = {}
+                    for combo, _ in combos:
+                        if len(combo) == 3:
+                            pair = (int(combo[1]), int(combo[2]))
+                            counts[pair] = counts.get(pair, 0) + 1
+                    return counts
+                main_second_third = count_ordered_second_third(main_combos)
+                upset_second_third = count_ordered_second_third(upset_combos)
+                second_third_rows = []
+                for pair in sorted(set(main_second_third) | set(upset_second_third)):
+                    m_count = main_second_third.get(pair, 0)
+                    u_count = upset_second_third.get(pair, 0)
+                    second_third_rows.append({
+                        "2着→3着": f"{pair[0]}号艇 → {pair[1]}号艇",
+                        "本線の登場点数": m_count,
+                        "穴候補の登場点数": u_count,
+                        "判定": "両方に登場" if m_count and u_count else ("本線のみ" if m_count else "穴候補のみ"),
+                    })
+                if second_third_rows:
+                    st.dataframe(pd.DataFrame(second_third_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("比較できる2着→3着ペアがまだないよ。")
+                st.caption("2着と3着の順番を区別して集計しているよ。登場点数は実際の的中確率を示すものではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
