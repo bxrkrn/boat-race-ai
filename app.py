@@ -518,7 +518,7 @@ def main():
     with st.sidebar:
         st.header("データ設定")
         history_days = st.selectbox(
-            "過去データの期間", [30, 90, 180], index=2,
+            "過去データの期間", [30, 90, 180], index=0,
             format_func=lambda value: f"過去{value}日"
         )
         st.caption("初回の180日取得は時間がかかる場合があるよ。")
@@ -559,11 +559,10 @@ def main():
         after_escape_stats = pd.DataFrame()
         technique_stats = pd.DataFrame()
 
-    with st.spinner("過去データから予想モデルを学習中..."):
-        try:
-            model, model_message = train_model(history_df)
-        except Exception as error:
-            model, model_message = None, f"モデル学習をスキップ（{type(error).__name__}）。基本評価で予想するよ。"
+    # 起動時の長時間停止を避けるため、初回表示では機械学習を実行せず、
+    # 取得した選手・コース・モーター・展示データによる基本スコアで予想する。
+    model = None
+    model_message = "基本スコア方式（初回表示を優先）"
 
     unique_dates = sorted(history_df["日付"].dropna().astype(str).unique()) if not history_df.empty else []
     st.success(
