@@ -931,3 +931,4 @@ with tab_performance:
 st.divider()
 
 st.caption("このアプリは予想を補助する試作品だよ。データ欠損やAPI更新遅延があり得るため、公式情報も確認してね。舟券購入は無理のない範囲で。")
+
