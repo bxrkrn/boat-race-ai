@@ -1795,6 +1795,16 @@ def main():
         else:
             race_id_mismatches = 0
         invalid_items = missing_items + out_of_range_items + missing_race_ids + race_id_mismatches
+        invalid_row_mask = (
+            finish_values.isna() | frame_values.isna() | course_values.isna()
+            | invalid_finish_values | invalid_frame_values | invalid_course_values
+            | history_check["レースID"].isna()
+        )
+        if required_id_cols.issubset(history_check.columns):
+            invalid_row_mask = invalid_row_mask | (
+                history_check["レースID"].notna()
+                & (history_check["レースID"].astype(str) != expected_race_ids)
+            )
         history_check["登録番号チェック"] = history_check["登録番号"].fillna("").astype(str).str.strip()
         history_check.loc[history_check["登録番号チェック"].isin(["", "nan", "None"]), "登録番号チェック"] = np.nan
         race_checks = history_check.groupby("レースID", dropna=False).agg(
@@ -1878,7 +1888,12 @@ def main():
         # 問題が見つかったレースを、確認しやすいよう最大20件だけ表示する。
         issue_race_mask = malformed_mask.copy()
         duplicate_race_ids = history_check.loc[duplicate_row_mask, "レースID"].dropna().astype(str).unique()
-        issue_race_ids = set(race_checks.index[issue_race_mask].astype(str)) | set(duplicate_race_ids)
+        invalid_race_ids = history_check.loc[invalid_row_mask, "レースID"].dropna().astype(str).unique()
+        issue_race_ids = (
+            set(race_checks.index[issue_race_mask].astype(str))
+            | set(duplicate_race_ids)
+            | set(invalid_race_ids)
+        )
         if issue_race_ids:
             issue_detail = race_checks.loc[
                 race_checks.index.astype(str).isin(issue_race_ids),
@@ -1892,6 +1907,33 @@ def main():
                 race_rows = history_check[history_check["レースID"].astype(str) == race_id]
                 race_summary = race_checks.loc[race_checks.index.astype(str) == race_id].iloc[0]
                 reasons = []
+                if race_rows["着順チェック"].isna().any():
+                    reasons.append("着順が欠損・数値化できない")
+                if race_rows["枠番チェック"].isna().any():
+                    reasons.append("枠番が欠損・数値化できない")
+                if race_rows["本番コースチェック"].isna().any():
+                    reasons.append("本番コースが欠損・数値化できない")
+                if (
+                    race_rows["着順チェック"].notna()
+                    & (~race_rows["着順チェック"].between(1, 6) | (race_rows["着順チェック"] % 1 != 0))
+                ).any():
+                    reasons.append("着順が1〜6の整数ではない")
+                if (
+                    race_rows["枠番チェック"].notna()
+                    & (~race_rows["枠番チェック"].between(1, 6) | (race_rows["枠番チェック"] % 1 != 0))
+                ).any():
+                    reasons.append("枠番が1〜6の整数ではない")
+                if (
+                    race_rows["本番コースチェック"].notna()
+                    & (~race_rows["本番コースチェック"].between(1, 6) | (race_rows["本番コースチェック"] % 1 != 0))
+                ).any():
+                    reasons.append("本番コースが1〜6の整数ではない")
+                if required_id_cols.issubset(history_check.columns):
+                    if (
+                        race_rows["レースID"].astype(str)
+                        != expected_race_ids.loc[race_rows.index].astype(str)
+                    ).any():
+                        reasons.append("レースIDと日付・場・R番号が不一致")
                 if race_summary["出走データ数"] != 6:
                     reasons.append("出走データ数が6艇ではない")
                 if race_summary["着順種類数"] != 6 or race_summary["着順合計"] != 21:
