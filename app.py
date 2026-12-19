@@ -2501,6 +2501,43 @@ def main():
                     "警告が出ても買い目が間違いとは限らず、警告がなくても的中を保証しないよ。"
                 )
 
+                # 本線・穴候補の買い目に各艇が何着で何回登場するかを集計
+                st.markdown("### 買い目の艇別登場バランス")
+                appearance_rows = []
+                main_combo_list = list(st.session_state.get("last_main", []))
+                upset_combo_list = list(st.session_state.get("last_upset", []))
+                for _, boat in ranking.sort_values("枠番").iterrows():
+                    boat_no = int(boat["枠番"])
+                    main_counts = [0, 0, 0]
+                    upset_counts = [0, 0, 0]
+                    for combo, _ in main_combo_list:
+                        for pos, number in enumerate(combo):
+                            if int(number) == boat_no:
+                                main_counts[pos] += 1
+                    for combo, _ in upset_combo_list:
+                        for pos, number in enumerate(combo):
+                            if int(number) == boat_no:
+                                upset_counts[pos] += 1
+                    appearance_rows.append({
+                        "艇番": f"{boat_no}号艇",
+                        "本線1着": main_counts[0],
+                        "本線2着": main_counts[1],
+                        "本線3着": main_counts[2],
+                        "穴候補1着": upset_counts[0],
+                        "穴候補2着": upset_counts[1],
+                        "穴候補3着": upset_counts[2],
+                    })
+                if appearance_rows:
+                    st.dataframe(
+                        pd.DataFrame(appearance_rows),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                    st.caption(
+                        "本線・穴候補それぞれで、各艇が1着・2着・3着に何回含まれるかを数えたものだよ。"
+                        "登場回数は買い目の組み立て状況を示すだけで、的中確率や推奨資金配分ではないよ。"
+                    )
+
                 st.markdown("### 本線 3連単")
                 main_data = pd.DataFrame([
                     {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
