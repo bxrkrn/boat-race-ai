@@ -1399,9 +1399,26 @@ def main():
             })
 
         scores = pd.DataFrame(entries)
+        required_score_columns = ["枠番", "1着評価", "2着評価", "3着評価"]
+        missing_score_columns = [column for column in required_score_columns if column not in scores.columns]
+        if missing_score_columns:
+            raise ValueError("選手評価の計算に必要な項目が不足しているよ：" + "・".join(missing_score_columns))
+        if len(scores) != 6:
+            raise ValueError(f"選手評価が6艇分そろっていないよ（現在{len(scores)}艇）")
+        frame_values = pd.to_numeric(scores["枠番"], errors="coerce")
+        if frame_values.isna().any() or sorted(frame_values.astype(int).tolist()) != [1, 2, 3, 4, 5, 6]:
+            raise ValueError("選手評価の枠番が1〜6でそろっていない、または重複しているよ")
+        for column in ["1着評価", "2着評価", "3着評価"]:
+            values = pd.to_numeric(scores[column], errors="coerce")
+            numeric_values = values.to_numpy(dtype=float)
+            if values.isna().any() or not np.isfinite(numeric_values).all() or (numeric_values < 0).any():
+                raise ValueError(f"{column}に欠損・計算不能・マイナス値があるため予想を停止したよ")
         scores["評価スコア"] = (
             scores["1着評価"] * 0.55 + scores["2着評価"] * 0.30 + scores["3着評価"] * 0.15
         )
+        total_values = pd.to_numeric(scores["評価スコア"], errors="coerce").to_numpy(dtype=float)
+        if not np.isfinite(total_values).all() or (total_values < 0).any():
+            raise ValueError("総合評価に計算不能またはマイナス値があるため予想を停止したよ")
         scores = scores.sort_values("評価スコア", ascending=False).reset_index(drop=True)
         scores["順位"] = np.arange(1, len(scores) + 1)
 
