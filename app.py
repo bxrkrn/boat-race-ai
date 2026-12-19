@@ -652,6 +652,8 @@ after_escape_stats = make_after_escape_stats(history_df)
 
 st.success(f"本日の出走データ：{len(today_df)}艇 / 過去結果データ：{len(history_df)}艇分")
 
+st.write("過去データの日付数：", history_df["日付"].nunique() if not history_df.empty else 0)
+
 if "prediction_log" not in st.session_state:
 
     st.session_state["prediction_log"] = []
