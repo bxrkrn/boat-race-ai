@@ -2622,6 +2622,24 @@ def main():
                 ])
                 st.dataframe(main_data, use_container_width=True, hide_index=True)
 
+                # 本線の各買い目について、強みと不安材料を同じ基準で確認できるようにする。
+                st.markdown("#### 本線買い目の強み・不安材料")
+                main_reason_rows = []
+                for combo, probability in st.session_state["last_main"]:
+                    label = "-".join(map(str, combo))
+                    main_reason_rows.append({
+                        "3連単": label,
+                        "参考評価(%)": round(probability, 2),
+                        "強み": st.session_state.get("last_combo_strengths", {}).get(label, "確認中"),
+                        "不安材料": st.session_state.get("last_combo_risks", {}).get(label, "確認中"),
+                        "評価の根拠": st.session_state.get("last_combo_reasons", {}).get(label, "評価データを確認中"),
+                    })
+                if main_reason_rows:
+                    st.dataframe(pd.DataFrame(main_reason_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("本線買い目がまだないよ。")
+                st.caption("本線についても強みと不安材料をセットで表示するよ。参考評価は的中率ではなく、買い目同士を比べるための相対値だよ。")
+
                 # 本線上位買い目への評価集中度を確認
                 if not main_data.empty:
                     main_values = main_data["参考評価(%)"].astype(float).tolist()
