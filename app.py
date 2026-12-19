@@ -1405,6 +1405,24 @@ def main():
         scores = scores.sort_values("評価スコア", ascending=False).reset_index(drop=True)
         scores["順位"] = np.arange(1, len(scores) + 1)
 
+        # 各艇ごとに参照可能な主要データのそろい具合を表示する。
+        def boat_data_coverage(row):
+            checks = [
+                pd.notna(row.get("展示タイム")) and pd.notna(row.get("展示ST")),
+                pd.notna(row.get("全国勝率")) and pd.notna(row.get("当地勝率")),
+                pd.notna(row.get("モーター2連対率")),
+                num(row.get("過去同コース出走数"), 0) >= 3,
+                num(row.get("今回コース直近5走数"), 0) >= 5,
+                num(row.get("ST有効回数"), 0) >= 5,
+            ]
+            count = sum(bool(value) for value in checks)
+            score = round(count / len(checks) * 100)
+            label = "充実" if score >= 83 else ("標準" if score >= 50 else "不足あり")
+            return pd.Series({"艇別データ充実度": f"{label}（{score}点）", "艇別データ項目数": f"{count}/6"})
+
+        coverage_by_boat = scores.apply(boat_data_coverage, axis=1)
+        scores = pd.concat([scores, coverage_by_boat], axis=1)
+
         # 各艇の注意材料を一覧化。予想スコアそのものには追加補正しない。
         def summarize_boat_risks(row):
             risks = []
@@ -1932,7 +1950,8 @@ def main():
                 st.markdown("### 選手評価ランキング")
                 ranking_cols = [
                     "順位", "枠番", "進入コース", "選手名", "評価スコア",
-                    "1着評価", "2着評価", "3着評価", "注意レベル", "注意材料", "展示タイム", "展示ST",
+                    "1着評価", "2着評価", "3着評価", "艇別データ充実度", "艇別データ項目数",
+                    "注意レベル", "注意材料", "展示タイム", "展示ST",
                     "展示STと過去同コース平均の差", "展示ST本人比較",
                     "過去同コース出走数", "過去同コース1着率(%)",
                     "過去同コース3連対率(%)", "過去同コース平均ST順位",
