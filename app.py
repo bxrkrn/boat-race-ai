@@ -1759,26 +1759,32 @@ def main():
             + (frame_values.notna() & ~frame_values.between(1, 6)).sum()
         )
         invalid_items = missing_items + out_of_range_items + missing_race_ids
+        history_check["登録番号チェック"] = history_check["登録番号"].fillna("").astype(str).str.strip()
+        history_check.loc[history_check["登録番号チェック"].isin(["", "nan", "None"]), "登録番号チェック"] = np.nan
         race_checks = history_check.groupby("レースID", dropna=False).agg(
             出走データ数=("着順チェック", "size"),
             着順種類数=("着順チェック", "nunique"),
             枠番種類数=("枠番チェック", "nunique"),
             着順合計=("着順チェック", "sum"),
+            登録番号種類数=("登録番号チェック", "nunique"),
         )
         malformed_races = int((
             (race_checks["出走データ数"] != 6)
             | (race_checks["着順種類数"] != 6)
             | (race_checks["枠番種類数"] != 6)
             | (race_checks["着順合計"] != 21)
+            | (race_checks["登録番号種類数"] != 6)
         ).sum())
+        racer_id_issues = int((history_check["登録番号チェック"].isna()).sum())
         integrity_cols = st.columns(3)
         integrity_cols[0].metric("確認したレース数", f"{len(race_checks):,}")
         integrity_cols[1].metric("形式に問題のあるレース", f"{malformed_races:,}")
         integrity_cols[2].metric("不正な項目数", f"{invalid_items:,}")
         st.caption(
             f"内訳：着順・枠番の欠損 {missing_items:,}項目｜"
-            f"1〜6以外の値 {out_of_range_items:,}項目｜レースID欠損 {missing_race_ids:,}件。"
-            "レースIDがない記録は、別レースとして正しく集計できないため不正項目に含めているよ。"
+            f"1〜6以外の値 {out_of_range_items:,}項目｜レースID欠損 {missing_race_ids:,}件｜"
+            f"登録番号欠損 {racer_id_issues:,}件。"
+            "同じレース内で登録番号が重複している場合も、形式に問題のあるレースとして数えるよ。"
         )
         if malformed_races == 0 and invalid_items == 0:
             st.success("過去結果は6艇分・1〜6着の形式でそろっているよ。")
