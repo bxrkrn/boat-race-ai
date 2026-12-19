@@ -130,7 +130,7 @@ def get_history(days):
                         continue
 
                     rows.append({
-                        "日付": race.get("date", target.isoformat()),
+                        "日付": target.isoformat(),
                         "レース場": stadium_name(stadium_key),
                         "場番号": safe_int(stadium_key),
                         "レース": safe_int(race_key),
