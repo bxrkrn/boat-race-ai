@@ -987,6 +987,67 @@ def main():
                 ]
                 st.dataframe(ranking[ranking_cols].round(3), use_container_width=True, hide_index=True)
 
+                st.markdown("### 予想に使えるデータの充実度")
+                exhibition_complete = int(
+                    (ranking["展示タイム"].notna() & ranking["展示ST"].notna()).sum()
+                )
+                player_complete = int(
+                    (ranking["全国勝率"].notna() & ranking["当地勝率"].notna()).sum()
+                )
+                motor_complete = int(ranking["モーター2連対率"].notna().sum())
+                history_complete = int(
+                    (ranking["過去同コース出走数"].fillna(0) >= 3).sum()
+                )
+                venue_samples = 0
+                if not venue_stats.empty:
+                    venue_match = venue_stats[
+                        venue_stats["レース場"] == str(race_df.iloc[0]["レース場"])
+                    ]
+                    if not venue_match.empty:
+                        venue_samples = int(num(venue_match.iloc[0].get("対象レース数"), 0))
+
+                coverage_rows = [
+                    {"確認項目": "展示タイム・展示ST", "データあり": f"{exhibition_complete}/6艇",
+                     "見方": "全艇そろうほど展示比較がしやすい"},
+                    {"確認項目": "全国勝率・当地勝率", "データあり": f"{player_complete}/6艇",
+                     "見方": "選手成績の比較材料"},
+                    {"確認項目": "モーター2連対率", "データあり": f"{motor_complete}/6艇",
+                     "見方": "モーター力の比較材料"},
+                    {"確認項目": "同コース過去3走以上", "データあり": f"{history_complete}/6艇",
+                     "見方": "同じ進入コースでの実績を確認できる艇数"},
+                    {"確認項目": "会場の過去レース集計", "データあり": f"{venue_samples}レース",
+                     "見方": "20レース未満は会場傾向の補正に使わない"},
+                ]
+                st.dataframe(
+                    pd.DataFrame(coverage_rows),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+                caution_items = []
+                if exhibition_complete < 6:
+                    caution_items.append(f"展示データがそろっているのは{exhibition_complete}/6艇")
+                if player_complete < 6:
+                    caution_items.append(f"全国・当地勝率の両方があるのは{player_complete}/6艇")
+                if motor_complete < 6:
+                    caution_items.append(f"モーター2連対率があるのは{motor_complete}/6艇")
+                if history_complete < 4:
+                    caution_items.append(f"同コース実績が3走以上あるのは{history_complete}/6艇")
+                changed_count = int((ranking["枠番"] != ranking["進入コース"]).sum())
+                if changed_count:
+                    caution_items.append(f"進入変更が{changed_count}艇あるため、最新の進入を要確認")
+                f_total = int(ranking["F回数"].fillna(0).sum())
+                if f_total:
+                    caution_items.append(f"出走表上のF回数合計は{f_total}回")
+                if caution_items:
+                    st.warning("確認しておきたい点： " + "／".join(caution_items))
+                else:
+                    st.success("今回確認した主要データはおおむねそろっているよ。")
+                st.caption(
+                    "これはデータの有無・量を示す目安で、予想の的中率や信頼度を数値化したものではないよ。"
+                    "会場集計は20レース以上ある場合だけ予想補正に利用しているよ。"
+                )
+
                 st.markdown("### 6艇の着順別評価比較")
                 placement_compare = ranking[
                     ["枠番", "進入コース", "選手名", "1着評価", "2着評価", "3着評価"]
