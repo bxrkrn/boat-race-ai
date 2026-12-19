@@ -1889,17 +1889,23 @@ def main():
                 st.success("6艇・枠番・進入コースの整合性を確認できたよ。")
 
             if st.button("このレースを予想する", type="primary", use_container_width=True, disabled=bool(validation_errors)):
-                ranking, main, upset, all_combos, combo_reasons, combo_strengths, combo_risks = predict_race(
-                    race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history_df, model
-                )
-                st.session_state["last_combo_reasons"] = combo_reasons
-                st.session_state["last_combo_strengths"] = combo_strengths
-                st.session_state["last_combo_risks"] = combo_risks
-                st.session_state["last_ranking"] = ranking
-                st.session_state["last_main"] = main
-                st.session_state["last_upset"] = upset
-                st.session_state["last_all"] = all_combos
-                st.session_state["last_race"] = selected_label
+                try:
+                    ranking, main, upset, all_combos, combo_reasons, combo_strengths, combo_risks = predict_race(
+                        race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history_df, model
+                    )
+                except Exception as error:
+                    st.session_state.pop("last_race", None)
+                    st.error("予想の計算中に問題が起きたよ。入力データを確認して、もう一度試してね。")
+                    st.caption(f"詳しい原因：{error}")
+                else:
+                    st.session_state["last_combo_reasons"] = combo_reasons
+                    st.session_state["last_combo_strengths"] = combo_strengths
+                    st.session_state["last_combo_risks"] = combo_risks
+                    st.session_state["last_ranking"] = ranking
+                    st.session_state["last_main"] = main
+                    st.session_state["last_upset"] = upset
+                    st.session_state["last_all"] = all_combos
+                    st.session_state["last_race"] = selected_label
         
             if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
                 ranking = st.session_state["last_ranking"]
