@@ -943,7 +943,54 @@ def main():
                     hide_index=True,
                 )
                 st.caption("評価値は今回の6艇の中で比較するための目安で、実際の着順確率ではないよ。順位の数字が小さいほど、その着順の評価が高いよ。")
-        
+
+                st.markdown("### 進入変更・前付けの影響チェック")
+                entry_changes = ranking[ranking["枠番"] != ranking["進入コース"]][
+                    ["枠番", "進入コース", "選手名"]
+                ].copy()
+                if entry_changes.empty:
+                    st.success("今回のデータでは、枠番と進入コースの変更は確認されていないよ。")
+                else:
+                    entry_changes = entry_changes.rename(columns={
+                        "枠番": "艇番（買い目の数字）",
+                        "進入コース": "実際の進入コース",
+                    })
+                    st.warning("進入変更あり。買い目の数字は艇番のままだけど、選手評価とコース傾向の計算には実際の進入コースを使っているよ。")
+                    st.dataframe(entry_changes, use_container_width=True, hide_index=True)
+                    changed_boats = set(
+                        int(value) for value in ranking.loc[
+                            ranking["枠番"] != ranking["進入コース"], "枠番"
+                        ].tolist()
+                    )
+                    affected_rows = []
+                    all_recommended = (
+                        list(st.session_state["last_main"])
+                        + list(st.session_state["last_upset"])
+                    )
+                    for combo, probability in all_recommended:
+                        involved = [boat for boat in combo if int(boat) in changed_boats]
+                        if involved:
+                            descriptions = []
+                            for boat in involved:
+                                row = ranking[ranking["枠番"] == boat].iloc[0]
+                                descriptions.append(
+                                    f"{int(boat)}号艇（{int(row['進入コース'])}コース進入）"
+                                )
+                            affected_rows.append({
+                                "3連単": "-".join(map(str, combo)),
+                                "進入変更のある艇": "、".join(descriptions),
+                            })
+                    if affected_rows:
+                        st.write("進入変更のある艇を含む本線・穴候補")
+                        st.dataframe(
+                            pd.DataFrame(affected_rows),
+                            use_container_width=True,
+                            hide_index=True,
+                        )
+                    else:
+                        st.info("本線・穴候補には、進入変更のある艇は含まれていないよ。")
+                st.caption("進入変更が直前に発生・変更された場合は、最新の公式展示進入を確認してから予想し直してね。")
+
                 st.markdown("### 本線 3連単")
                 main_data = pd.DataFrame([
                     {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
