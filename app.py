@@ -690,43 +690,89 @@ def main():
 
         # 買い目ごとの根拠を、実際に使った選手評価と会場別の組み合わせ傾向から作成。
         combo_reasons = {}
+        combo_strengths = {}
+        combo_risks = {}
+        role_columns = {1: "1着評価", 2: "2着評価", 3: "3着評価"}
         for combo, probability in combos:
             reason_parts = []
+            strength_parts = []
+            risk_parts = []
             for position, boat_no in enumerate(combo, 1):
                 item = by_lane[boat_no]
                 name = str(item["選手名"])
+                role_col = role_columns[position]
+                role_value = num(item.get(role_col), np.nan)
+                role_median = num(scores[role_col].median(), np.nan)
+                if pd.notna(role_value) and pd.notna(role_median):
+                    if role_value >= role_median:
+                        strength_parts.append(f"{boat_no}号艇 {name}の{position}着評価が出走艇の中央値以上")
+                    else:
+                        risk_parts.append(f"{boat_no}号艇 {name}の{position}着評価は中央値未満")
+                recent_col = {1: "直近同コース1着率(%)", 2: "直近同コース2連対率(%)", 3: "直近同コース3連対率(%)"}[position]
+                recent_rate = num(item.get(recent_col), np.nan)
                 if position == 1:
-                    reason_parts.append(f"{name}：1着評価 {item['1着評価']:.3f}")
-                    recent_rate = num(item.get("直近同コース1着率(%)"), np.nan)
-                    if pd.notna(recent_rate):
-                        reason_parts.append(f"同コース直近1着率 {recent_rate:.1f}%")
+                    reason_parts.append(f"{name}：1着評価 {role_value:.3f}")
                 elif position == 2:
-                    reason_parts.append(f"{name}：2着評価 {item['2着評価']:.3f}")
-                    recent_rate = num(item.get("直近同コース2連対率(%)"), np.nan)
-                    if pd.notna(recent_rate):
-                        reason_parts.append(f"同コース直近2連対率 {recent_rate:.1f}%")
+                    reason_parts.append(f"{name}：2着評価 {role_value:.3f}")
                 else:
-                    reason_parts.append(f"{name}：3着評価 {item['3着評価']:.3f}")
-                    recent_rate = num(item.get("直近同コース3連対率(%)"), np.nan)
-                    if pd.notna(recent_rate):
-                        reason_parts.append(f"同コース直近3連対率 {recent_rate:.1f}%")
+                    reason_parts.append(f"{name}：3着評価 {role_value:.3f}")
+                if pd.notna(recent_rate):
+                    reason_parts.append(f"同コース直近実績 {recent_rate:.1f}%")
+                exhibition = num(item.get("展示タイム"), np.nan)
+                exhibition_st = num(item.get("展示ST"), np.nan)
+                motor_rate = num(item.get("モーター2連対率"), np.nan)
+                f_count = num(item.get("F回数"), 0)
+                if pd.notna(exhibition):
+                    median_time = num(scores["展示タイム"].median(), np.nan)
+                    if pd.notna(median_time):
+                        if exhibition < median_time:
+                            strength_parts.append(f"{boat_no}号艇 展示タイムが全体平均より速い")
+                        elif exhibition > median_time:
+                            risk_parts.append(f"{boat_no}号艇 展示タイムが全体平均より遅い")
+                else:
+                    risk_parts.append(f"{boat_no}号艇 展示タイム未取得")
+                if pd.notna(exhibition_st):
+                    median_st = num(scores["展示ST"].median(), np.nan)
+                    if pd.notna(median_st):
+                        if exhibition_st < median_st:
+                            strength_parts.append(f"{boat_no}号艇 展示STが全体平均より早い")
+                        elif exhibition_st > median_st:
+                            risk_parts.append(f"{boat_no}号艇 展示STが全体平均より遅い")
+                else:
+                    risk_parts.append(f"{boat_no}号艇 展示ST未取得")
+                if pd.notna(motor_rate):
+                    median_motor = num(scores["モーター2連対率"].median(), np.nan)
+                    if pd.notna(median_motor):
+                        if motor_rate >= median_motor:
+                            strength_parts.append(f"{boat_no}号艇 モーター2連対率が中央値以上")
+                        else:
+                            risk_parts.append(f"{boat_no}号艇 モーター2連対率が中央値未満")
+                if f_count > 0:
+                    risk_parts.append(f"{boat_no}号艇 F回数 {int(f_count)}回")
             first_course = int(by_lane[combo[0]]["進入コース"])
             second_course = int(by_lane[combo[1]]["進入コース"])
             third_course = int(by_lane[combo[2]]["進入コース"])
             second_item = followup_lookup.get((first_course, second_course))
             third_item = followup_lookup.get((first_course, third_course))
             if second_item is not None and int(second_item["対象レース数"]) >= 20:
-                reason_parts.append(
-                    f"{first_course}コース1着時、{second_course}コース2着率 "
-                    f"{float(second_item['2着率(%)']):.1f}%（{int(second_item['対象レース数'])}レース）"
-                )
+                rate = float(second_item["2着率(%)"])
+                reason_parts.append(f"{first_course}コース1着時の{second_course}コース2着率 {rate:.1f}%")
+                if rate >= 16.7:
+                    strength_parts.append(f"会場過去データで{second_course}コースの2着率が平均以上")
+                else:
+                    risk_parts.append(f"会場過去データで{second_course}コースの2着率が平均未満")
             if third_item is not None and int(third_item["対象レース数"]) >= 20:
-                reason_parts.append(
-                    f"{first_course}コース1着時、{third_course}コース3着率 "
-                    f"{float(third_item['3着率(%)']):.1f}%（{int(third_item['対象レース数'])}レース）"
-                )
-            combo_reasons["-".join(map(str, combo))] = "／".join(reason_parts)
-        return scores, main, upset, combos, combo_reasons
+                rate = float(third_item["3着率(%)"])
+                reason_parts.append(f"{first_course}コース1着時の{third_course}コース3着率 {rate:.1f}%")
+                if rate >= 16.7:
+                    strength_parts.append(f"会場過去データで{third_course}コースの3着率が平均以上")
+                else:
+                    risk_parts.append(f"会場過去データで{third_course}コースの3着率が平均未満")
+            label = "-".join(map(str, combo))
+            combo_reasons[label] = "／".join(reason_parts)
+            combo_strengths[label] = "／".join(strength_parts[:4]) or "目立つ強みは確認できず"
+            combo_risks[label] = "／".join(risk_parts[:4]) or "今回確認できる大きな不安材料はなし"
+        return scores, main, upset, combos, combo_reasons, combo_strengths, combo_risks
 
 
     # -------------------- データ取得 --------------------
@@ -853,10 +899,12 @@ def main():
                     )
         
             if st.button("このレースを予想する", type="primary", use_container_width=True):
-                ranking, main, upset, all_combos, combo_reasons = predict_race(
+                ranking, main, upset, all_combos, combo_reasons, combo_strengths, combo_risks = predict_race(
                     race_df, player_stats, venue_course_stats, venue_stats, followup_stats, model
                 )
                 st.session_state["last_combo_reasons"] = combo_reasons
+                st.session_state["last_combo_strengths"] = combo_strengths
+                st.session_state["last_combo_risks"] = combo_risks
                 st.session_state["last_ranking"] = ranking
                 st.session_state["last_main"] = main
                 st.session_state["last_upset"] = upset
@@ -889,10 +937,12 @@ def main():
                     reason_rows.append({
                         "3連単": label,
                         "参考評価(%)": round(probability, 2),
+                        "強み": st.session_state.get("last_combo_strengths", {}).get(label, "確認中"),
+                        "不安材料": st.session_state.get("last_combo_risks", {}).get(label, "確認中"),
                         "評価の根拠": st.session_state.get("last_combo_reasons", {}).get(label, "評価データを確認中"),
                     })
                 st.dataframe(pd.DataFrame(reason_rows), use_container_width=True, hide_index=True)
-                st.caption("根拠は取得できた過去データと各艇の評価から作成した説明で、的中を保証するものではないよ。")
+                st.caption("強み・不安材料は出走艇同士の比較と取得データに基づく目安。未取得項目や中央値付近は評価できない場合があるよ。的中を保証するものではないよ。")
 
                 st.markdown("### 穴候補 3連単")
                 upset_data = pd.DataFrame([
