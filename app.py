@@ -1144,6 +1144,40 @@ def main():
                         "評価の根拠": st.session_state.get("last_combo_reasons", {}).get(label, "評価データを確認中"),
                     })
                 st.dataframe(pd.DataFrame(reason_rows), use_container_width=True, hide_index=True)
+
+                st.markdown("#### 買い目ごとの着順別の理由")
+                detailed_reason_rows = []
+                saved_ranking = st.session_state["last_ranking"].set_index("枠番")
+                for combo, probability in st.session_state["last_main"]:
+                    details = {"3連単": "-".join(map(str, combo))}
+                    for position, boat_no in enumerate(combo, 1):
+                        item = saved_ranking.loc[int(boat_no)]
+                        role_col = {1: "1着評価", 2: "2着評価", 3: "3着評価"}[position]
+                        parts = [f"{item['選手名']}（{role_col} {num(item.get(role_col), 0):.3f}）"]
+                        exhibition_time = num(item.get("展示タイム"))
+                        exhibition_st = num(item.get("展示ST"))
+                        motor_rate = num(item.get("モーター2連対率"))
+                        if pd.notna(exhibition_time):
+                            parts.append(f"展示タイム {exhibition_time:.2f}秒")
+                        if pd.notna(exhibition_st):
+                            parts.append(f"展示ST {exhibition_st:.2f}")
+                        if pd.notna(motor_rate):
+                            parts.append(f"モーター2連対率 {motor_rate:.1f}%")
+                        same_course = num(item.get("過去同コース出走数"), 0)
+                        same_rate = num(item.get("過去同コース3連対率(%)"))
+                        if same_course > 0 and pd.notna(same_rate):
+                            parts.append(f"同コース実績 {same_rate:.1f}%（{int(same_course)}走）")
+                        details[f"{position}着の理由（{boat_no}号艇）"] = "／".join(parts)
+                    detailed_reason_rows.append(details)
+                st.dataframe(
+                    pd.DataFrame(detailed_reason_rows),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                st.caption(
+                    "各着順の理由は、その艇の評価値と取得できた展示・モーター・同コース実績を表示しているよ。"
+                    "数値は予測の根拠となる比較材料で、着順や的中を保証するものではないよ。"
+                )
                 st.caption("強み・不安材料は出走艇同士の比較と取得データに基づく目安。未取得項目や中央値付近は評価できない場合があるよ。的中を保証するものではないよ。")
 
                 st.markdown("### 穴候補 3連単")
