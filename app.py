@@ -682,6 +682,50 @@ def main():
         return empty
 
 
+    def get_player_period_form(history, registration, current_course):
+        """直近30・90・180日の選手成績と今回コース成績を集計。"""
+        result = {}
+        if history.empty or not registration:
+            rows = pd.DataFrame()
+        else:
+            rows = history[history["登録番号"].astype(str) == str(registration)].copy()
+        if not rows.empty:
+            rows["_日付"] = pd.to_datetime(rows["日付"], errors="coerce").dt.date
+            rows["_着順"] = pd.to_numeric(rows["着順"], errors="coerce")
+            rows = rows.dropna(subset=["_日付", "_着順"])
+        for days in (30, 90, 180):
+            label = f"直近{days}日"
+            start_date = TODAY - timedelta(days=days - 1)
+            period_rows = rows[rows["_日付"] >= start_date] if not rows.empty else pd.DataFrame()
+            course_rows = period_rows[
+                pd.to_numeric(period_rows["本番コース"], errors="coerce") == int(current_course)
+            ] if not period_rows.empty else pd.DataFrame()
+            for suffix, subset in [("", period_rows), ("同コース", course_rows)]:
+                places = subset["_着順"] if not subset.empty else pd.Series(dtype=float)
+                count = len(places)
+                result[f"{label}{suffix}出走数"] = count
+                result[f"{label}{suffix}1着率(%)"] = round(float((places == 1).mean() * 100), 1) if count else np.nan
+                result[f"{label}{suffix}2連対率(%)"] = round(float((places <= 2).mean() * 100), 1) if count else np.nan
+                result[f"{label}{suffix}3連対率(%)"] = round(float((places <= 3).mean() * 100), 1) if count else np.nan
+        result["直近30日比較"] = "データ不足"
+        result["直近30日評価補正"] = 1.0
+        n30 = result["直近30日同コース出走数"]
+        n180 = result["直近180日同コース出走数"]
+        r30 = result["直近30日同コース3連対率(%)"]
+        r180 = result["直近180日同コース3連対率(%)"]
+        if n30 >= 5 and n180 >= 5 and pd.notna(r30) and pd.notna(r180):
+            gap = r30 - r180
+            result["直近30日比較"] = (
+                f"180日平均より高い（+{gap:.1f}pt）" if gap >= 5 else
+                f"180日平均より低い（{gap:.1f}pt）" if gap <= -5 else
+                "180日平均と同程度"
+            )
+            result["直近30日評価補正"] = round(max(0.99, min(1.01, 1 + gap / 100 * 0.01)), 3)
+        elif n30:
+            result["直近30日比較"] = "比較データ不足（各5走未満）"
+        return result
+
+
     def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history, model):
         race = race_df.copy().sort_values("枠番").reset_index(drop=True)
         X = race.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan)
@@ -707,6 +751,7 @@ def main():
             hist = player.iloc[0] if not player.empty else None
             recent = get_recent_form(history, registration, course)
             seasonal = get_player_season_form(history, registration, course)
+            period_form = get_player_period_form(history, registration, course)
             recent_avg_st = num(recent.get("直近10走平均ST"))
             baseline_avg_st = num(hist.get("平均ST")) if hist is not None else np.nan
             if pd.notna(recent_avg_st) and pd.notna(baseline_avg_st):
@@ -1032,6 +1077,12 @@ def main():
             p2 *= season_factor
             p3 *= season_factor
 
+            # 直近30日同コース成績は、30日・180日とも5走以上ある場合だけ最大約1%反映。
+            period_factor = num(period_form.get("直近30日評価補正"), 1.0)
+            p1 *= period_factor
+            p2 *= period_factor
+            p3 *= period_factor
+
             f_count = num(racer["F回数"], 0)
             p1 *= max(0.78, 1 - f_count * 0.025)
             p2 *= max(0.82, 1 - f_count * 0.018)
@@ -1051,6 +1102,7 @@ def main():
                 "直近同コース3連対率(%)": num(hist.get("3連対率(%)")) if hist is not None else np.nan,
                 "得意な展開": technique_label,
                 **seasonal,
+                **period_form,
                 "得意展開の勝ち方割合(%)": round(preferred_share, 1) if pd.notna(preferred_share) else np.nan,
                 "会場同コース勝ち方割合(%)": round(venue_style_rate, 1) if pd.notna(venue_style_rate) else np.nan,
                 "選手と会場の差(ポイント)": round(style_gap, 1) if pd.notna(style_gap) else np.nan,
@@ -1739,6 +1791,28 @@ def main():
                     "過去180日分に含まれる春・夏・秋・冬の選手成績を表示。"
                     "今回の進入コースで今季5走以上あり、通常の同コース成績とも5走以上比較できる場合だけ、"
                     "予想に最大約1%反映するよ。期間内にデータがない季節は表示されないので、少数データは参考にしてね。"
+                )
+
+                st.markdown("### 選手の直近30日・90日・180日成績")
+                period_columns = [
+                    "枠番", "進入コース", "選手名",
+                    "直近30日出走数", "直近30日1着率(%)", "直近30日2連対率(%)", "直近30日3連対率(%)",
+                    "直近30日同コース出走数", "直近30日同コース1着率(%)",
+                    "直近30日同コース2連対率(%)", "直近30日同コース3連対率(%)",
+                    "直近90日出走数", "直近90日1着率(%)", "直近90日2連対率(%)", "直近90日3連対率(%)",
+                    "直近90日同コース出走数", "直近90日同コース1着率(%)",
+                    "直近90日同コース2連対率(%)", "直近90日同コース3連対率(%)",
+                    "直近180日出走数", "直近180日1着率(%)", "直近180日2連対率(%)", "直近180日3連対率(%)",
+                    "直近180日同コース出走数", "直近180日同コース1着率(%)",
+                    "直近180日同コース2連対率(%)", "直近180日同コース3連対率(%)",
+                    "直近30日比較", "直近30日評価補正",
+                ]
+                period_view = ranking[[column for column in period_columns if column in ranking.columns]].copy()
+                st.dataframe(period_view, use_container_width=True, hide_index=True)
+                st.caption(
+                    "各期間の全コース成績と、今回の進入コースに絞った成績を表示。"
+                    "30日と180日の同コース成績がそれぞれ5走以上ある場合だけ比較し、予想への補正は最大約1%。"
+                    "90日・180日のデータは過去データ取得期間の範囲内で集計するよ。"
                 )
 
                 st.markdown("### 各艇の評価ポイント")
