@@ -628,6 +628,7 @@ def main():
             "今季同コース2連対率(%)": np.nan,
             "今季同コース3連対率(%)": np.nan,
             "今季同コース比較": "データ不足",
+            "今季同コース評価補正": 1.0,
         }
         if history.empty or "登録番号" not in history.columns:
             return empty
@@ -668,6 +669,7 @@ def main():
                 overall_rate = float((all_course["着順数値"] <= 3).mean() * 100)
                 seasonal_rate = empty["今季同コース3連対率(%)"]
                 difference = seasonal_rate - overall_rate
+                empty["今季同コース評価補正"] = round(max(0.99, min(1.01, 1 + difference / 100 * 0.01)), 3)
                 empty["今季同コース比較"] = (
                     f"通常より高い（+{difference:.1f}pt）" if difference >= 5 else
                     f"通常より低い（{difference:.1f}pt）" if difference <= -5 else
@@ -1023,6 +1025,12 @@ def main():
                     technique_label = "勝ち方データ不足"
             elif hist is not None:
                 technique_label = "出走数不足（3走未満）"
+
+            # 今季・今回コースの実績は5走以上ある場合だけ最大約1%反映。
+            season_factor = num(seasonal.get("今季同コース評価補正"), 1.0)
+            p1 *= season_factor
+            p2 *= season_factor
+            p3 *= season_factor
 
             f_count = num(racer["F回数"], 0)
             p1 *= max(0.78, 1 - f_count * 0.025)
@@ -1716,6 +1724,21 @@ def main():
                     "予想への補正は5走以上ある場合でも小さく8%だけ反映し、10走未満では傾向比較をしないよ。"
                     "スタート補正は直近ST・平均ST順位・順位のばらつき・F回数を使用し、影響は小さく制限しているよ。"
                     "STが早くても順位のばらつきが大きい場合は安定評価を下げる。少数の結果なので参考情報として見てね。"
+                )
+
+                st.markdown("### 選手の季節別成績")
+                season_columns = [
+                    "枠番", "選手名", "季節別成績",
+                    "今季同コース出走数", "今季同コース1着率(%)",
+                    "今季同コース2連対率(%)", "今季同コース3連対率(%)",
+                    "今季同コース比較", "今季同コース評価補正",
+                ]
+                season_view = ranking[[column for column in season_columns if column in ranking.columns]].copy()
+                st.dataframe(season_view, use_container_width=True, hide_index=True)
+                st.caption(
+                    "過去180日分に含まれる春・夏・秋・冬の選手成績を表示。"
+                    "今回の進入コースで今季5走以上あり、通常の同コース成績とも5走以上比較できる場合だけ、"
+                    "予想に最大約1%反映するよ。期間内にデータがない季節は表示されないので、少数データは参考にしてね。"
                 )
 
                 st.markdown("### 各艇の評価ポイント")
