@@ -367,6 +367,28 @@ def main():
         stats["3着率(%)"] = stats["3着数"] / stats["出走数"] * 100
         return stats.round(2)
 
+    def make_followup_stats(history):
+        """1着コース別に、2着・3着へ来やすいコースを会場ごとに集計。"""
+        if history.empty:
+            return pd.DataFrame()
+        races = make_race_table(history)
+        races = races.dropna(subset=["1着コース", "2着コース", "3着コース"])
+        if races.empty:
+            return pd.DataFrame()
+        rows = []
+        for (venue, first_course), group in races.groupby(["レース場", "1着コース"]):
+            total = len(group)
+            for lane in range(1, 7):
+                second_count = int((group["2着コース"] == lane).sum())
+                third_count = int((group["3着コース"] == lane).sum())
+                rows.append({
+                    "レース場": venue, "1着コース": int(first_course),
+                    "次着コース": lane, "対象レース数": total,
+                    "2着率(%)": second_count / total * 100 if total else 0,
+                    "3着率(%)": third_count / total * 100 if total else 0,
+                })
+        return pd.DataFrame(rows).round(2)
+
 
     def make_technique_stats(history):
         if history.empty:
@@ -418,7 +440,7 @@ def main():
         return float(score if high else 100 - score)
 
 
-    def predict_race(race_df, player_stats, venue_course_stats, venue_stats, model):
+    def predict_race(race_df, player_stats, venue_course_stats, venue_stats, followup_stats, model):
         race = race_df.copy().sort_values("枠番").reset_index(drop=True)
         X = race.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan)
         model_probs = None
@@ -630,12 +652,34 @@ def main():
 
         by_lane = {int(row["枠番"]): row for _, row in scores.iterrows()}
         combos = []
+        venue_name = str(race.iloc[0]["レース場"])
+        # 1着コースごとの2・3着コース傾向を買い目の組み合わせに反映。
+        followup_lookup = {}
+        if not followup_stats.empty:
+            venue_follow = followup_stats[followup_stats["レース場"] == venue_name]
+            for _, item in venue_follow.iterrows():
+                followup_lookup[(int(item["1着コース"]), int(item["次着コース"]))] = item
         for combo in itertools.permutations(by_lane.keys(), 3):
+            first_course = int(by_lane[combo[0]]["進入コース"])
+            second_course = int(by_lane[combo[1]]["進入コース"])
+            third_course = int(by_lane[combo[2]]["進入コース"])
             raw = (
                 by_lane[combo[0]]["1着評価"]
                 * by_lane[combo[1]]["2着評価"]
                 * by_lane[combo[2]]["3着評価"]
             )
+            # 対象レースが少ない場合は使わず、補正は最大±12%に制限。
+            first_samples = 0
+            second_item = followup_lookup.get((first_course, second_course))
+            third_item = followup_lookup.get((first_course, third_course))
+            if second_item is not None:
+                first_samples = int(second_item["対象レース数"])
+            if first_samples >= 20 and second_item is not None:
+                second_rate = float(second_item["2着率(%)"])
+                raw *= max(0.88, min(1.12, 1 + (second_rate - 16.7) * 0.012))
+            if third_item is not None and int(third_item["対象レース数"]) >= 20:
+                third_rate = float(third_item["3着率(%)"])
+                raw *= max(0.88, min(1.12, 1 + (third_rate - 16.7) * 0.012))
             combos.append((combo, float(raw)))
         total = sum(value for _, value in combos) or 1.0
         combos = [(combo, value / total * 100) for combo, value in combos]
@@ -682,6 +726,7 @@ def main():
         venue_stats = make_venue_stats(history_df)
         venue_course_stats = make_venue_course_stats(history_df)
         after_escape_stats = make_after_escape_stats(history_df)
+        followup_stats = make_followup_stats(history_df)
         technique_stats = make_technique_stats(history_df)
     except Exception as error:
         st.error(f"データ集計でエラーが発生したよ：{type(error).__name__}: {error}")
@@ -689,6 +734,7 @@ def main():
         venue_stats = pd.DataFrame()
         venue_course_stats = pd.DataFrame()
         after_escape_stats = pd.DataFrame()
+        followup_stats = pd.DataFrame()
         technique_stats = pd.DataFrame()
 
     # 起動時の長時間停止を避けるため、初回表示では機械学習を実行せず、
@@ -769,7 +815,7 @@ def main():
         
             if st.button("このレースを予想する", type="primary", use_container_width=True):
                 ranking, main, upset, all_combos = predict_race(
-                    race_df, player_stats, venue_course_stats, venue_stats, model
+                    race_df, player_stats, venue_course_stats, venue_stats, followup_stats, model
                 )
                 st.session_state["last_ranking"] = ranking
                 st.session_state["last_main"] = main
