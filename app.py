@@ -180,10 +180,10 @@ def make_venue_stats(history):
         return pd.DataFrame()
 
     races = course_one.merge(course_two, on=keys, how="inner")
-    result = races.groupby("場番号").agg(
-        対象レース数=("1コース着順", "count"),
-        1コース一着数=("1コース着順", lambda x: int((x == 1).sum())),
-    ).reset_index()
+    result = races.groupby("場番号").agg(**{
+        "対象レース数": ("1コース着順", "count"),
+        "1コース一着数": ("1コース着順", lambda x: int((x == 1).sum())),
+    }).reset_index()
     result["レース場"] = result["場番号"].map(stadium_name)
     result["1コース逃げ率(%)"] = (
         result["1コース一着数"] / result["対象レース数"] * 100
