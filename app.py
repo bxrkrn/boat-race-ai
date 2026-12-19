@@ -402,6 +402,26 @@ def main():
         result["割合(%)"] = result["勝利数"] / result["1着数"] * 100
         return result.round(2)
 
+    def make_venue_technique_stats(history):
+        """会場・コース別の差し／まくり系の決まり手割合を集計。"""
+        if history.empty:
+            return pd.DataFrame()
+        winners = history[history["着順"] == 1].copy()
+        if winners.empty:
+            return pd.DataFrame()
+        winners["攻め分類"] = winners["決まり手"].map(
+            lambda value: "差し" if value == "差し" else (
+                "まくり系" if value in ("まくり", "まくり差し") else "その他"
+            )
+        )
+        grouped = winners.groupby(["レース場", "本番コース", "攻め分類"]).size().unstack(fill_value=0)
+        grouped["1着数"] = grouped.sum(axis=1)
+        for label in ["差し", "まくり系"]:
+            if label not in grouped.columns:
+                grouped[label] = 0
+            grouped[f"{label}率(%)"] = grouped[label] / grouped["1着数"] * 100
+        return grouped.reset_index().round(2)
+
 
     @st.cache_resource(show_spinner=False)
     def train_model(history):
@@ -440,7 +460,7 @@ def main():
         return float(score if high else 100 - score)
 
 
-    def predict_race(race_df, player_stats, venue_course_stats, venue_stats, followup_stats, model):
+    def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, followup_stats, model):
         race = race_df.copy().sort_values("枠番").reset_index(drop=True)
         X = race.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan)
         model_probs = None
@@ -548,6 +568,29 @@ def main():
                 factor = 1 + (50 - venue_let_escape_rate) * 0.0025
                 p1 *= max(0.92, min(1.08, factor))
 
+            # 会場・コース別の決まり手傾向を小さく反映（勝ち数10未満は使わない）。
+            venue_attack_factor = 1.0
+            venue_attack_note = "会場決まり手データ不足"
+            if not venue_technique_stats.empty and course in (2, 3, 4):
+                venue_tech = venue_technique_stats[
+                    (venue_technique_stats["レース場"] == racer["レース場"])
+                    & (venue_technique_stats["本番コース"] == course)
+                ]
+                if not venue_tech.empty:
+                    tech_row = venue_tech.iloc[0]
+                    wins = num(tech_row.get("1着数"), 0)
+                    if wins >= 10:
+                        if course == 2:
+                            rate = num(tech_row.get("差し率(%)"), np.nan)
+                            label = "差し"
+                        else:
+                            rate = num(tech_row.get("まくり系率(%)"), np.nan)
+                            label = "まくり・まくり差し"
+                        if pd.notna(rate):
+                            venue_attack_factor = max(0.97, min(1.03, 1 + (rate - 30) * 0.0015))
+                            venue_attack_note = f"会場の{course}コース{label}率 {rate:.1f}%（1着{int(wins)}件）"
+                            p1 *= venue_attack_factor
+
             # 風速・波高による水面条件の補正。
             # 会場ごとの風向とコースの対応は未検証なので、風向だけで有利不利は決めない。
             wind_speed = num(racer["風速"], 0)
@@ -639,6 +682,8 @@ def main():
                 "水面条件補正": round(water_factor, 3),
                 "会場1コース逃げ率(%)": venue_escape_rate,
                 "会場2コース逃がし率(%)": venue_let_escape_rate,
+                "会場決まり手補正": round(venue_attack_factor, 3),
+                "会場決まり手メモ": venue_attack_note,
                 "F回数": racer["F回数"], "L回数": racer["L回数"],
                 "チルト": racer["チルト"], "交換部品": racer["交換部品"],
             })
@@ -848,6 +893,7 @@ def main():
         after_escape_stats = make_after_escape_stats(history_df)
         followup_stats = make_followup_stats(history_df)
         technique_stats = make_technique_stats(history_df)
+        venue_technique_stats = make_venue_technique_stats(history_df)
     except Exception as error:
         st.error(f"データ集計でエラーが発生したよ：{type(error).__name__}: {error}")
         player_stats = pd.DataFrame()
@@ -856,6 +902,7 @@ def main():
         after_escape_stats = pd.DataFrame()
         followup_stats = pd.DataFrame()
         technique_stats = pd.DataFrame()
+        venue_technique_stats = pd.DataFrame()
 
     # 起動時の長時間停止を避けるため、初回表示では機械学習を実行せず、
     # 取得した選手・コース・モーター・展示データによる基本スコアで予想する。
@@ -1045,7 +1092,7 @@ def main():
         
             if st.button("このレースを予想する", type="primary", use_container_width=True):
                 ranking, main, upset, all_combos, combo_reasons, combo_strengths, combo_risks = predict_race(
-                    race_df, player_stats, venue_course_stats, venue_stats, followup_stats, model
+                    race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, followup_stats, model
                 )
                 st.session_state["last_combo_reasons"] = combo_reasons
                 st.session_state["last_combo_strengths"] = combo_strengths
