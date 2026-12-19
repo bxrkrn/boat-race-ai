@@ -553,6 +553,15 @@ def main():
                 ]
             hist = player.iloc[0] if not player.empty else None
             recent = get_recent_form(history, registration, course)
+            recent_avg_st = num(recent.get("直近10走平均ST"))
+            baseline_avg_st = num(hist.get("平均ST")) if hist is not None else np.nan
+            if pd.notna(recent_avg_st) and pd.notna(baseline_avg_st):
+                if recent_avg_st <= baseline_avg_st - 0.015:
+                    recent["直近ST比較"] = "普段より速い"
+                elif recent_avg_st >= baseline_avg_st + 0.015:
+                    recent["直近ST比較"] = "普段より遅い"
+                else:
+                    recent["直近ST比較"] = "普段と同程度"
 
             if model_probs is not None:
                 p1, p2, p3 = model_probs[index]
@@ -1385,7 +1394,7 @@ def main():
                     "直近10走2連対率(%)", "直近10走3連対率(%)",
                     "直近10走平均ST", "直近10走平均ST順位",
                     "直近10走STばらつき", "直近10走ST順位ばらつき",
-                    "直近10走F回数", "直近10走ST有効数", "スタート安定度",
+                    "直近ST比較", "直近10走F回数", "直近10走ST有効数", "スタート安定度",
                     "直近傾向", "別コース出走数", "別コース3連対率(%)",
                 ]
                 recent_view = ranking[[column for column in recent_columns if column in ranking.columns]].copy()
