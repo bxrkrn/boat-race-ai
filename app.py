@@ -726,6 +726,45 @@ def main():
         return result
 
 
+    def get_player_venue_form(history, registration, venue, current_course):
+        """選手の全国成績と今回会場・同コース成績を比較。"""
+        result = {}
+        player_rows = history[history["登録番号"].astype(str) == str(registration)].copy() if not history.empty and registration else pd.DataFrame()
+
+        def summarize(subset, prefix):
+            places = pd.to_numeric(subset["着順"], errors="coerce").dropna() if not subset.empty else pd.Series(dtype=float)
+            count = len(places)
+            result[prefix + "出走数"] = count
+            result[prefix + "1着率(%)"] = round(float((places == 1).mean() * 100), 1) if count else np.nan
+            result[prefix + "2連対率(%)"] = round(float((places <= 2).mean() * 100), 1) if count else np.nan
+            result[prefix + "3連対率(%)"] = round(float((places <= 3).mean() * 100), 1) if count else np.nan
+
+        summarize(player_rows, "全国")
+        venue_rows = player_rows[player_rows["レース場"].astype(str) == str(venue)] if not player_rows.empty else pd.DataFrame()
+        summarize(venue_rows, "当地")
+        course_rows = venue_rows[
+            pd.to_numeric(venue_rows["本番コース"], errors="coerce") == int(current_course)
+        ] if not venue_rows.empty else pd.DataFrame()
+        summarize(course_rows, "当地同コース")
+        national_course = player_rows[
+            pd.to_numeric(player_rows["本番コース"], errors="coerce") == int(current_course)
+        ] if not player_rows.empty else pd.DataFrame()
+        national_places = pd.to_numeric(national_course["着順"], errors="coerce").dropna() if not national_course.empty else pd.Series(dtype=float)
+        local_rate = result["当地同コース3連対率(%)"]
+        national_rate = float((national_places <= 3).mean() * 100) if len(national_places) else np.nan
+        result["当地同コース比較"] = "比較データ不足（各5走未満）"
+        result["当地評価補正"] = 1.0
+        if len(course_rows) >= 5 and len(national_places) >= 5 and pd.notna(local_rate) and pd.notna(national_rate):
+            gap = local_rate - national_rate
+            result["当地同コース比較"] = (
+                f"全国同コースより高い（+{gap:.1f}pt）" if gap >= 5 else
+                f"全国同コースより低い（{gap:.1f}pt）" if gap <= -5 else
+                "全国同コースと同程度"
+            )
+            result["当地評価補正"] = round(max(0.99, min(1.01, 1 + gap / 100 * 0.01)), 3)
+        return result
+
+
     def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history, model):
         race = race_df.copy().sort_values("枠番").reset_index(drop=True)
         X = race.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan)
@@ -752,6 +791,7 @@ def main():
             recent = get_recent_form(history, registration, course)
             seasonal = get_player_season_form(history, registration, course)
             period_form = get_player_period_form(history, registration, course)
+            venue_form = get_player_venue_form(history, registration, str(racer["レース場"]), course)
             recent_avg_st = num(recent.get("直近10走平均ST"))
             baseline_avg_st = num(hist.get("平均ST")) if hist is not None else np.nan
             if pd.notna(recent_avg_st) and pd.notna(baseline_avg_st):
@@ -1082,6 +1122,10 @@ def main():
             p1 *= period_factor
             p2 *= period_factor
             p3 *= period_factor
+            venue_factor = num(venue_form.get("当地評価補正"), 1.0)
+            p1 *= venue_factor
+            p2 *= venue_factor
+            p3 *= venue_factor
 
             f_count = num(racer["F回数"], 0)
             p1 *= max(0.78, 1 - f_count * 0.025)
@@ -1103,6 +1147,7 @@ def main():
                 "得意な展開": technique_label,
                 **seasonal,
                 **period_form,
+                **venue_form,
                 "得意展開の勝ち方割合(%)": round(preferred_share, 1) if pd.notna(preferred_share) else np.nan,
                 "会場同コース勝ち方割合(%)": round(venue_style_rate, 1) if pd.notna(venue_style_rate) else np.nan,
                 "選手と会場の差(ポイント)": round(style_gap, 1) if pd.notna(style_gap) else np.nan,
@@ -1743,6 +1788,23 @@ def main():
                     "3・4コースはまくり系、5・6コースはまくり系・差しの勝ち方を確認。"
                     "同コース3走以上から参考表示し、少数データには「参考」を付けるよ。予想への補正は最大約1%に抑えているよ。"
                     "これは展開の断定ではなく、過去の勝ち方の参考情報だよ。"
+                )
+
+                st.markdown("### 選手の今回会場との相性")
+                venue_form_columns = [
+                    "枠番", "進入コース", "選手名",
+                    "全国出走数", "全国1着率(%)", "全国2連対率(%)", "全国3連対率(%)",
+                    "当地出走数", "当地1着率(%)", "当地2連対率(%)", "当地3連対率(%)",
+                    "当地同コース出走数", "当地同コース1着率(%)",
+                    "当地同コース2連対率(%)", "当地同コース3連対率(%)",
+                    "当地同コース比較", "当地評価補正",
+                ]
+                venue_form_view = ranking[[column for column in venue_form_columns if column in ranking.columns]].copy()
+                st.dataframe(venue_form_view, use_container_width=True, hide_index=True)
+                st.caption(
+                    "全国成績・今回会場成績・今回会場の同じ進入コース成績を比較。"
+                    "当地と全国の同コース成績が各5走以上ある場合だけ比較し、予想への補正は最大約1%。"
+                    "取得できた過去180日分の履歴を集計しているよ。"
                 )
 
                 st.markdown("### 選手の季節別成績")
