@@ -274,6 +274,8 @@ def main():
                 "3着数": ("3着数", "sum"),
                 "平均ST": ("ST", "mean"),
                 "平均ST順位": ("ST順位", "mean"),
+                "STばらつき": ("ST", "std"),
+                "ST有効回数": ("ST順位", "count"),
                 "F回数": ("F回数", "sum"),
             }
         ).reset_index()
@@ -456,6 +458,28 @@ def main():
                 p2 = min(0.9, max(0.02, 0.15 + p1 * 0.55))
                 p3 = min(0.9, max(0.02, 0.22 + p1 * 0.35))
 
+            # スタート力：展示ST・過去平均ST・平均ST順位・STのばらつきを反映
+            # 有効データが少ない場合は補正を弱める。
+            st_factor = 1.0
+            if pd.notna(racer["展示ST"]):
+                st_factor *= max(0.94, min(1.06, 1 + (0.14 - racer["展示ST"]) * 0.22))
+            if hist is not None:
+                st_count = num(hist.get("ST有効回数"), 0)
+                if st_count >= 3:
+                    avg_st = num(hist.get("平均ST"))
+                    avg_rank = num(hist.get("平均ST順位"))
+                    st_spread = num(hist.get("STばらつき"))
+                    if pd.notna(avg_st):
+                        st_factor *= max(0.95, min(1.05, 1 + (0.16 - avg_st) * 0.18))
+                    if pd.notna(avg_rank):
+                        st_factor *= max(0.95, min(1.05, 1 + (3.5 - avg_rank) * 0.018))
+                    if pd.notna(st_spread):
+                        # ばらつきが小さいほど安定。極端な補正は避ける。
+                        st_factor *= max(0.97, min(1.02, 1.02 - st_spread * 0.12))
+            p1 *= st_factor
+            p2 *= 1 + (st_factor - 1) * 0.75
+            p3 *= 1 + (st_factor - 1) * 0.50
+
             # 実際の進入コースを枠番より優先して評価する。
             # 前付けで内側へ入った艇は内コースの利点を、外へ回った艇は外コースの条件を反映。
             course = max(1, min(6, integer(course, entry)))
@@ -530,6 +554,9 @@ def main():
                 "過去同コース3連対率(%)": num(hist["3連対率(%)"]) if hist is not None else np.nan,
                 "過去同コース平均ST": num(hist["平均ST"]) if hist is not None else np.nan,
                 "過去同コース平均ST順位": num(hist["平均ST順位"]) if hist is not None else np.nan,
+                "過去同コースSTばらつき": num(hist.get("STばらつき")) if hist is not None else np.nan,
+                "ST有効回数": int(num(hist.get("ST有効回数"), 0)) if hist is not None else 0,
+                "スタート評価補正": round(st_factor, 3),
                 "会場1コース逃げ率(%)": venue_escape_rate,
                 "会場2コース逃がし率(%)": venue_let_escape_rate,
                 "F回数": racer["F回数"], "L回数": racer["L回数"],
@@ -700,6 +727,7 @@ def main():
                     "1着評価", "2着評価", "3着評価", "展示タイム", "展示ST",
                     "過去同コース出走数", "過去同コース1着率(%)",
                     "過去同コース3連対率(%)", "過去同コース平均ST順位",
+                    "過去同コースSTばらつき", "ST有効回数", "スタート評価補正",
                 ]
                 st.dataframe(ranking[ranking_cols].round(3), use_container_width=True, hide_index=True)
         
