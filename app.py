@@ -2538,6 +2538,44 @@ def main():
                         "登場回数は買い目の組み立て状況を示すだけで、的中確率や推奨資金配分ではないよ。"
                     )
 
+                # 本線・穴候補それぞれで、着順ごとの艇の偏りを要約
+                st.markdown("#### 着順別の買い目集中チェック")
+                position_summary = []
+                for group_label, combo_group in [
+                    ("本線", main_combo_list),
+                    ("穴候補", upset_combo_list),
+                ]:
+                    if not combo_group:
+                        continue
+                    for pos, pos_label in enumerate(["1着", "2着", "3着"]):
+                        counts = pd.Series([int(combo[0][pos]) for combo in combo_group]).value_counts()
+                        if counts.empty:
+                            continue
+                        leading_boat = int(counts.index[0])
+                        leading_count = int(counts.iloc[0])
+                        share = leading_count / len(combo_group) * 100
+                        if share >= 70:
+                            concentration = "集中"
+                        elif share >= 40:
+                            concentration = "やや集中"
+                        else:
+                            concentration = "分散"
+                        position_summary.append({
+                            "買い目区分": group_label,
+                            "着順": pos_label,
+                            "最も多い艇": f"{leading_boat}号艇",
+                            "登場点数": f"{leading_count}/{len(combo_group)}点",
+                            "割合(%)": round(share, 1),
+                            "偏り": concentration,
+                        })
+                if position_summary:
+                    st.dataframe(
+                        pd.DataFrame(position_summary),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                st.caption("各買い目の同じ着順に、どの艇が何割含まれるかを集計したものだよ。集中度は買い目構成の目安で、的中確率ではないよ。")
+
                 st.markdown("### 本線 3連単")
                 main_data = pd.DataFrame([
                     {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
