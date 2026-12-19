@@ -1,5 +1,6 @@
 
 from datetime import datetime, timedelta
+import itertools
 from zoneinfo import ZoneInfo
 import pandas as pd
 
