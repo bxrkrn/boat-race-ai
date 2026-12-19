@@ -985,7 +985,7 @@ def main():
     with st.sidebar:
         st.header("データ設定")
         history_days = st.selectbox(
-            "過去データの期間", [30, 90, 180], index=0,
+            "過去データの期間", [30, 90, 180], index=2,
             format_func=lambda value: f"過去{value}日"
         )
         st.caption("初回の180日取得は時間がかかる場合があるよ。")
