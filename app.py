@@ -7,7 +7,10 @@ import numpy as np
 import pandas as pd
 import requests
 import streamlit as st
-from sklearn.ensemble import HistGradientBoostingClassifier
+try:
+    from sklearn.ensemble import HistGradientBoostingClassifier
+except Exception:
+    HistGradientBoostingClassifier = None
 
 st.set_page_config(page_title="競艇予想AI", page_icon="🚤", layout="wide")
 
@@ -369,6 +372,8 @@ def main():
 
     @st.cache_resource(show_spinner=False)
     def train_model(history):
+        if HistGradientBoostingClassifier is None:
+            return None, "機械学習ライブラリを読み込めないため、基本スコア方式で予想"
         if history.empty or len(history) < 1500:
             return None, "学習データ不足（最低1,500艇分が必要）"
         data = history.copy()
