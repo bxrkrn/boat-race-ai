@@ -2563,6 +2563,29 @@ def main():
                         st.info("評価が複数の買い目に分散している構成だよ。")
                     st.caption("これは表示中の本線買い目内での評価配分。的中確率や資金配分を示すものではないよ。")
 
+                upset_data = pd.DataFrame([
+                    {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
+                    for i, (combo, prob) in enumerate(st.session_state.get("last_upset", []), 1)
+                ])
+                st.markdown("#### 穴候補買い目の評価集中度")
+                if not upset_data.empty:
+                    upset_values = upset_data["参考評価(%)"].astype(float).tolist()
+                    upset_top_three = sum(upset_values[:3])
+                    upset_total = sum(upset_values)
+                    upset_share = upset_top_three / upset_total * 100 if upset_total > 0 else 0.0
+                    upset_cols = st.columns(2)
+                    upset_cols[0].metric("穴候補上位3点の評価割合", f"{upset_share:.1f}%")
+                    upset_cols[1].metric("穴候補全体の参考評価合計", f"{upset_total:.1f}%")
+                    if upset_share >= 50:
+                        st.info("穴候補も上位3点に評価が集まっている構成だよ。")
+                    elif upset_share >= 35:
+                        st.info("穴候補の評価は上位と残りに分かれている構成だよ。")
+                    else:
+                        st.info("穴候補の評価が複数の買い目に分散している構成だよ。")
+                else:
+                    st.caption("今回は穴候補の買い目がないよ。")
+                st.caption("穴候補の買い目内での評価配分で、オッズ・人気・的中確率を示すものではないよ。")
+
                 st.markdown("### 買い目の根拠")
                 reason_rows = []
                 for combo, probability in st.session_state["last_main"]:
