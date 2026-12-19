@@ -1968,6 +1968,15 @@ def main():
                 total_reference = sum(float(item[1]) for item in valid_all)
                 duplicate_count = len(all_keys) - len(set(all_keys))
                 overlap_count = len(set(main_keys) & set(upset_keys))
+                all_score_map = {tuple(int(value) for value in item[0]): float(item[1]) for item in valid_all}
+                missing_references = [
+                    key for key in main_keys + upset_keys if key not in all_score_map
+                ]
+                mismatched_references = [
+                    item for item in valid_main + valid_upset
+                    if tuple(int(value) for value in item[0]) in all_score_map
+                    and not np.isclose(float(item[1]), all_score_map[tuple(int(value) for value in item[0])], rtol=1e-7, atol=1e-9)
+                ]
                 invalid_count = (len(check_all) - len(valid_all)) + (len(check_main) - len(valid_main)) + (len(check_upset) - len(valid_upset))
                 expected_count = len(list(itertools.permutations(range(1, 7), 3)))
 
@@ -1979,6 +1988,8 @@ def main():
 
                 if invalid_count:
                     st.error("艇番や買い目の形式、評価値に不正なデータがあるよ。予想結果を確認してね。")
+                elif missing_references or mismatched_references:
+                    st.error(f"本線・穴候補と全120通りの評価データに不一致があるよ（未登録 {len(missing_references)}点・評価値不一致 {len(mismatched_references)}点）。")
                 elif len(all_keys) != expected_count or duplicate_count:
                     st.warning(f"組み合わせ数を確認してね（重複 {duplicate_count}点）。")
                 elif abs(total_reference - 100.0) > 0.1:
