@@ -2098,7 +2098,7 @@ def main():
 
                 # 総合評価では上位3艇に入らない一方、3着評価が高い艇を穴候補として表示
                 third_ranked = ranking.copy()
-                third_ranked["総合順位"] = third_ranked["総合評価"].rank(
+                third_ranked["総合順位"] = third_ranked["評価スコア"].rank(
                     ascending=False, method="min"
                 ).astype(int)
                 third_ranked["3着評価順位"] = third_ranked["3着評価"].rank(
