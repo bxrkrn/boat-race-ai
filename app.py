@@ -2075,6 +2075,27 @@ def main():
                         st.success("今回のチェック項目では目立つ注意材料は少ないよ。ただし、低リスクでも的中を保証するものではないよ。")
                     st.caption("注意レベルはデータ不足・Fリスク・ST不安定・進入変更などの確認用で、実際に着外になる確率ではないよ。")
 
+                # 総合評価上位から、1着軸候補を注意材料と着順別評価で横並び比較。
+                st.markdown("### 1着軸の候補比較")
+                axis_candidates = ranking.sort_values("評価スコア", ascending=False).head(3).copy()
+                if not axis_candidates.empty:
+                    axis_candidates["軸候補の見方"] = axis_candidates.apply(
+                        lambda row: (
+                            "慎重に検討" if str(row.get("注意レベル", "中")) == "高"
+                            else ("確認してから判断" if str(row.get("注意レベル", "中")) == "中"
+                                  else "比較的懸念材料は少なめ")
+                        ),
+                        axis=1,
+                    )
+                    axis_view = axis_candidates[
+                        ["枠番", "進入コース", "選手名", "評価スコア", "1着評価",
+                         "注意レベル", "艇別データ充実度", "注意材料", "軸候補の見方"]
+                    ].copy()
+                    st.dataframe(axis_view, use_container_width=True, hide_index=True)
+                    st.caption("総合評価上位3艇を1着軸候補として比較する表だよ。評価順位だけで決めず、1着評価・注意材料・データ充実度も合わせて確認してね。")
+                else:
+                    st.caption("1着軸候補を比較できるデータがないよ。")
+
                 st.markdown("### 6艇の着順別評価比較")
                 placement_compare = ranking[
                     ["枠番", "進入コース", "選手名", "1着評価", "2着評価", "3着評価"]
