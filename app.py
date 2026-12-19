@@ -742,7 +742,7 @@ def main():
             technique_label = "データ不足"
             course_record_count = num(hist.get("出走数"), 0) if hist is not None else 0
             total_wins = 0
-            if hist is not None and course_record_count >= 8:
+            if hist is not None and course_record_count >= 3:
                 if course == 1:
                     relevant = ["決まり手_逃げ"]
                     technique_label = "逃げ"
@@ -760,15 +760,17 @@ def main():
                     num(value, 0) for key, value in hist.items()
                     if str(key).startswith("決まり手_")
                 )
-                if total_wins >= 2:
+                if total_wins >= 1:
                     preferred_share = preferred_wins / total_wins * 100
-                    # コース別勝ち方の傾向を最大約3%だけ1着評価へ反映。
-                    technique_factor = max(0.97, min(1.03, 1 + (preferred_share / 100 - 0.35) * 0.06))
+                    # 少数データの影響を抑え、勝ち方補正は最大約1%に限定。
+                    technique_factor = max(0.99, min(1.01, 1 + (preferred_share / 100 - 0.35) * 0.02))
                     p1 *= technique_factor
+                    if course_record_count < 8 or total_wins < 2:
+                        technique_label += "（参考）"
                 else:
                     technique_label = "勝ち方データ不足"
             elif hist is not None:
-                technique_label = "出走数不足"
+                technique_label = "出走数不足（3走未満）"
 
             f_count = num(racer["F回数"], 0)
             p1 *= max(0.78, 1 - f_count * 0.025)
@@ -1413,7 +1415,7 @@ def main():
                 st.caption(
                     "今回の進入コースでの過去成績を使い、1コースは逃げ、2コースは差し、"
                     "3・4コースはまくり系、5・6コースはまくり系・差しの勝ち方を確認。"
-                    "同コース8走以上かつ決まり手の勝利数2回以上で傾向を表示し、予想補正は小さく制限しているよ。"
+                    "同コース3走以上から参考表示し、少数データには「参考」を付けるよ。予想への補正は最大約1%に抑えているよ。"
                     "これは展開の断定ではなく、過去の勝ち方の参考情報だよ。"
                 )
 
