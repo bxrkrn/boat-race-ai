@@ -1008,6 +1008,76 @@ def main():
                 )
                 st.caption("評価値は今回の6艇の中で比較するための目安で、実際の着順確率ではないよ。順位の数字が小さいほど、その着順の評価が高いよ。")
 
+                st.markdown("### 各艇の評価ポイント")
+                detail_rows = []
+                for _, item in ranking.iterrows():
+                    role_scores = {
+                        "1着向き": num(item.get("1着評価"), 0),
+                        "2着向き": num(item.get("2着評価"), 0),
+                        "3着向き": num(item.get("3着評価"), 0),
+                    }
+                    best_role = max(role_scores, key=role_scores.get)
+                    strengths = []
+                    concerns = []
+
+                    exhibition_time = num(item.get("展示タイム"))
+                    if pd.notna(exhibition_time):
+                        if exhibition_time <= num(ranking["展示タイム"].median()):
+                            strengths.append("展示タイム")
+                        else:
+                            concerns.append("展示タイム")
+                    else:
+                        concerns.append("展示タイム未取得")
+
+                    exhibition_st = num(item.get("展示ST"))
+                    if pd.notna(exhibition_st):
+                        if exhibition_st <= num(ranking["展示ST"].median()):
+                            strengths.append("展示ST")
+                        else:
+                            concerns.append("展示ST")
+                    else:
+                        concerns.append("展示ST未取得")
+
+                    motor_rate = num(item.get("モーター2連対率"))
+                    if pd.notna(motor_rate):
+                        if motor_rate >= num(ranking["モーター2連対率"].median()):
+                            strengths.append("モーター")
+                        else:
+                            concerns.append("モーター")
+
+                    national_rate = num(item.get("全国勝率"))
+                    if pd.notna(national_rate):
+                        if national_rate >= num(ranking["全国勝率"].median()):
+                            strengths.append("全国勝率")
+                        else:
+                            concerns.append("全国勝率")
+
+                    course_rate = num(item.get("過去同コース3連対率(%)"))
+                    if pd.notna(course_rate):
+                        if course_rate >= num(ranking["過去同コース3連対率(%)"].median()):
+                            strengths.append("同コース実績")
+                        else:
+                            concerns.append("同コース実績")
+                    elif num(item.get("過去同コース出走数"), 0) == 0:
+                        concerns.append("同コース実績データなし")
+
+                    detail_rows.append({
+                        "艇番": f"{int(item['枠番'])}号艇",
+                        "選手名": item["選手名"],
+                        "着順の傾向": best_role,
+                        "強み": "・".join(strengths) if strengths else "目立つ強みなし",
+                        "不安材料": "・".join(concerns) if concerns else "比較項目に大きな弱点なし",
+                    })
+                st.dataframe(
+                    pd.DataFrame(detail_rows),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                st.caption(
+                    "強み・不安材料は今回の6艇内で中央値と比べた簡易表示だよ。"
+                    "着順の傾向は1〜3着評価のうち最も高い項目を示すもので、実際の着順確率ではないよ。"
+                )
+
                 st.markdown("### 進入変更・前付けの影響チェック")
                 entry_changes = ranking[ranking["枠番"] != ranking["進入コース"]][
                     ["枠番", "進入コース", "選手名"]
