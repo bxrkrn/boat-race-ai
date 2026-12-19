@@ -3753,7 +3753,7 @@ def main():
             st.download_button(
                 "📥 本日の出走・展示データをCSV保存",
                 data=today_df.to_csv(index=False).encode("utf-8-sig"),
-                file_name=f"本日の出走データ_{today_date}.csv",
+                file_name=f"本日の出走データ_{checked_at.strftime('%Y%m%d')}.csv",
                 mime="text/csv",
                 key="download_today_race_data"
             )
