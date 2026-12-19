@@ -2207,6 +2207,35 @@ def main():
                     st.write(summary_ticket_text(summary_upset))
                 st.caption("参考スコアは今回の候補内で比較するための評価値で、的中確率やオッズ・払戻金を示すものではないよ。")
 
+                # 投票前に見落としやすい当日情報を短く再確認する。
+                st.markdown("#### 🚦 投票前の最終チェック")
+                final_checks = []
+                if len(ranking) != 6:
+                    final_checks.append(f"出走データが6艇ではない（{len(ranking)}艇）")
+                if {"展示タイム", "展示ST"}.issubset(ranking.columns):
+                    missing_ex = int((ranking["展示タイム"].isna() | ranking["展示ST"].isna()).sum())
+                    if missing_ex:
+                        final_checks.append(f"展示タイムまたは展示STが未取得の艇：{missing_ex}艇")
+                if {"枠番", "進入コース"}.issubset(ranking.columns):
+                    frame_num = pd.to_numeric(ranking["枠番"], errors="coerce")
+                    course_num = pd.to_numeric(ranking["進入コース"], errors="coerce")
+                    changed = int((frame_num != course_num).fillna(True).sum())
+                    if changed:
+                        final_checks.append(f"枠番と進入コースが異なる艇：{changed}艇")
+                if "注意レベル" in ranking.columns:
+                    high_risk = int((ranking["注意レベル"].astype(str) == "高").sum())
+                    if high_risk:
+                        final_checks.append(f"注意レベル「高」の艇：{high_risk}艇")
+                if "注意材料" in ranking.columns:
+                    f_risk_boats = ranking[ranking["注意材料"].astype(str).str.contains("Fリスク", na=False)]
+                    if not f_risk_boats.empty:
+                        final_checks.append("Fリスクの注意材料あり：" + "・".join(f"{int(row['枠番'])}号艇" for _, row in f_risk_boats.iterrows()))
+                if final_checks:
+                    st.warning("投票前に確認してね。\n\n" + "\n".join(f"・{item}" for item in final_checks))
+                else:
+                    st.success("予想データ上、今回の主要な確認項目に目立つ警告はないよ。")
+                st.caption("締切前に公式の出走表・展示・進入・気象・欠場情報をもう一度確認してね。チェックに警告がない場合も、的中を保証するものではないよ。")
+
                 # 予想した選手評価と買い目をCSVで保存できるようにする。
                 st.markdown("### 📥 このレースの予想結果を保存")
                 export_bets = []
