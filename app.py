@@ -863,6 +863,52 @@ def main():
     model_message = "基本スコア方式（初回表示を優先）"
 
     unique_dates = sorted(history_df["日付"].dropna().astype(str).unique()) if not history_df.empty else []
+
+    # -------------------- データ鮮度チェック --------------------
+    st.subheader("🕒 データ鮮度チェック")
+    checked_at = datetime.now(ZoneInfo("Asia/Tokyo"))
+    st.caption(
+        f"この画面での確認時刻：{checked_at.strftime('%Y-%m-%d %H:%M:%S')}（日本時間）"
+        "｜APIの更新時刻そのものではなく、画面を確認した時刻だよ。"
+    )
+    freshness_cols = st.columns(3)
+    with freshness_cols[0]:
+        st.metric("本日の出走データ", f"{len(today_df):,}艇")
+    with freshness_cols[1]:
+        st.metric("過去結果データ", f"{len(unique_dates)}日分")
+    with freshness_cols[2]:
+        latest_history_date = unique_dates[-1] if unique_dates else "なし"
+        st.metric("過去データの最新日", latest_history_date)
+
+    if today_df.empty:
+        st.warning("本日の出走データを取得できていないよ。開催情報がAPIに公開されているか確認してね。")
+    else:
+        st.success("本日の出走表データは取得できているよ。展示データはレースごとのチェックも確認してね。")
+
+    if history_df.empty:
+        st.warning("過去結果データが空だよ。選手・会場分析の精度を確認する前に、データ更新を試してね。")
+    else:
+        latest_date_value = pd.to_datetime(latest_history_date, errors="coerce")
+        if pd.notna(latest_date_value):
+            age_days = (TODAY - latest_date_value.date()).days
+            if age_days <= 2:
+                st.success(f"過去結果の最新日は今日から{age_days}日前。比較的新しいデータが取得できているよ。")
+            elif age_days <= 5:
+                st.warning(f"過去結果の最新日は今日から{age_days}日前。開催状況によっては通常の範囲だけど、日付を確認してね。")
+            else:
+                st.warning(f"過去結果の最新日は今日から{age_days}日前。データが古い可能性があるため、「データを更新する」を試してね。")
+        st.caption(
+            f"設定期間：過去{history_days}日｜実際に結果を取得できた日：{len(unique_dates)}日"
+            "。開催のない日もあるため、設定日数と一致しないことだけで取得失敗とは判断できないよ。"
+        )
+
+    st.info(
+        "展示タイム・展示STは本日の出走データに含まれる値を使っているよ。"
+        "このAPIは各項目の個別の公開・更新時刻を返さないため、最新公開時刻までは確認できないよ。"
+        "データ更新後も展示値が空欄なら、公式の展示情報と照らし合わせてね。"
+        "通常のデータ取得結果はキャッシュされることがあり、更新ボタンでキャッシュを消去できるよ。"
+    )
+
     st.success(
         f"本日の出走データ：{len(today_df):,}艇｜過去結果：{len(history_df):,}艇分｜"
         f"過去データ日数：{len(unique_dates)}日"
