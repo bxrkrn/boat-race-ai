@@ -1887,7 +1887,32 @@ def main():
             if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
                 ranking = st.session_state["last_ranking"]
 
-                # 買い目の形式・艇番・評価値・重複をまとめて点検。
+                # 選手ごとの着順評価が正常かを点検。
+                st.markdown("### 選手評価データの自動点検")
+                required_score_columns = ["枠番", "評価スコア", "1着評価", "2着評価", "3着評価"]
+                missing_score_columns = [column for column in required_score_columns if column not in ranking.columns]
+                score_errors = []
+                if missing_score_columns:
+                    score_errors.append("必要な評価項目が不足：" + "・".join(missing_score_columns))
+                else:
+                    frame_check = pd.to_numeric(ranking["枠番"], errors="coerce")
+                    if len(ranking) != 6 or frame_check.isna().any() or sorted(frame_check.astype(int).tolist()) != [1, 2, 3, 4, 5, 6]:
+                        score_errors.append("選手評価が6艇分そろっていない、または枠番が重複")
+                    for score_column in ["評価スコア", "1着評価", "2着評価", "3着評価"]:
+                        values = pd.to_numeric(ranking[score_column], errors="coerce")
+                        if values.isna().any() or not np.isfinite(values.to_numpy(dtype=float)).all():
+                            score_errors.append(f"{score_column}に欠損または計算不能な値")
+                        elif (values < 0).any():
+                            score_errors.append(f"{score_column}にマイナス値")
+
+                if score_errors:
+                    st.error("選手評価データに確認が必要な項目があるよ。")
+                    for message in score_errors:
+                        st.write(f"・{message}")
+                else:
+                    st.success("6艇分の総合・1着・2着・3着評価は正常な形式だよ。")
+
+                # 買い目の形式・艇番・評価値・重複をまとめて点検.
                 st.markdown("### 予想結果の自動点検")
                 check_all = st.session_state.get("last_all", [])
                 check_main = st.session_state.get("last_main", [])
