@@ -1852,7 +1852,26 @@ def main():
                         f"集計 {int(item['対象レース数'])}レース"
                     )
         
-            if st.button("このレースを予想する", type="primary", use_container_width=True):
+            # 予想前に、6艇・枠番・進入コースの整合性を確認する。
+            frame_values = pd.to_numeric(race_df["枠番"], errors="coerce").dropna().astype(int).tolist()
+            course_values = pd.to_numeric(race_df["進入コース"], errors="coerce").dropna().astype(int).tolist()
+            validation_errors = []
+            if len(race_df) != 6:
+                validation_errors.append(f"出走データが6艇ではなく{len(race_df)}艇")
+            if len(frame_values) != 6 or sorted(frame_values) != [1, 2, 3, 4, 5, 6]:
+                validation_errors.append("枠番が1〜6でそろっていない、または重複している")
+            if len(course_values) != 6 or sorted(course_values) != [1, 2, 3, 4, 5, 6]:
+                validation_errors.append("進入コースが1〜6でそろっていない、または重複・欠損がある")
+
+            st.markdown("### 予想前の出走データ確認")
+            if validation_errors:
+                st.error("このレースは予想を停止したよ。出走データを確認してね。")
+                for message in validation_errors:
+                    st.write(f"・{message}")
+            else:
+                st.success("6艇・枠番・進入コースの整合性を確認できたよ。")
+
+            if st.button("このレースを予想する", type="primary", use_container_width=True, disabled=bool(validation_errors)):
                 ranking, main, upset, all_combos, combo_reasons, combo_strengths, combo_risks = predict_race(
                     race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history_df, model
                 )
