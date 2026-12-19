@@ -1875,6 +1875,23 @@ def main():
             f"同一内容の重複行 {exact_duplicate_rows:,}行。"
             "同じレース内で同じ値や同一内容が複数回記録されていないかを確認しているよ。"
         )
+        # 問題が見つかったレースを、確認しやすいよう最大20件だけ表示する。
+        issue_race_mask = malformed_mask.copy()
+        duplicate_race_ids = history_check.loc[duplicate_row_mask, "レースID"].dropna().astype(str).unique()
+        issue_race_ids = set(race_checks.index[issue_race_mask].astype(str)) | set(duplicate_race_ids)
+        if issue_race_ids:
+            issue_detail = race_checks.loc[
+                race_checks.index.astype(str).isin(issue_race_ids),
+                ["出走データ数", "着順種類数", "枠番種類数", "本番コース種類数", "着順合計", "登録番号種類数"]
+            ].copy()
+            issue_detail.insert(0, "レースID", issue_detail.index.astype(str))
+            issue_detail = issue_detail.head(20).reset_index(drop=True)
+            with st.expander(f"🔎 問題が見つかったレースの詳細（最大20件・全{len(issue_race_ids):,}件）"):
+                st.caption("6艇そろっていないレース、着順・枠番・本番コースの重複、登録番号の重複などを確認できるよ。")
+                st.dataframe(issue_detail, use_container_width=True, hide_index=True)
+        else:
+            with st.expander("🔎 問題が見つかったレースの詳細"):
+                st.success("問題が見つかったレースはないよ。")
         if malformed_races == 0 and invalid_items == 0:
             st.success("過去結果は6艇分・1〜6着の形式でそろっているよ。")
         else:
