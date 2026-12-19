@@ -973,6 +973,22 @@ def main():
             # スタート力：展示ST・過去平均ST・平均ST順位・STのばらつきを反映
             # 有効データが少ない場合は補正を弱める。
             st_factor = 1.0
+            exhibition_st_gap = np.nan
+            exhibition_st_form = "比較データ不足"
+            if pd.notna(racer["展示ST"]) and hist is not None and num(hist.get("ST有効回数"), 0) >= 5 and pd.notna(num(hist.get("平均ST"))):
+                exhibition_st_gap = round(float(racer["展示ST"]) - num(hist.get("平均ST")), 3)
+                if exhibition_st_gap <= -0.015:
+                    exhibition_st_form = "過去平均よりかなり早い"
+                elif exhibition_st_gap < -0.005:
+                    exhibition_st_form = "過去平均より早い"
+                elif exhibition_st_gap >= 0.015:
+                    exhibition_st_form = "過去平均よりかなり遅い"
+                elif exhibition_st_gap > 0.005:
+                    exhibition_st_form = "過去平均より遅い"
+                else:
+                    exhibition_st_form = "過去平均並み"
+                # 展示STが本人の同コース平均より早い/遅いかを小さく反映。
+                st_factor *= max(0.99, min(1.01, 1 - exhibition_st_gap * 0.12))
             if pd.notna(racer["展示ST"]):
                 st_factor *= max(0.94, min(1.06, 1 + (0.14 - racer["展示ST"]) * 0.22))
             if hist is not None:
@@ -1293,6 +1309,8 @@ def main():
                 "枠番": entry, "進入コース": course, "選手名": racer["選手名"],
                 "1着評価": max(0.001, p1), "2着評価": max(0.001, p2), "3着評価": max(0.001, p3),
                 "展示タイム": racer["展示タイム"], "展示ST": racer["展示ST"],
+                "展示STと過去同コース平均の差": exhibition_st_gap,
+                "展示ST本人比較": exhibition_st_form,
                 "全国勝率": racer["全国勝率"], "当地勝率": racer["当地勝率"],
                 "モーター2連対率": racer["モーター2連対率"],
                 "モーター3連対率": racer["モーター3連対率"],
@@ -1844,6 +1862,7 @@ def main():
                 ranking_cols = [
                     "順位", "枠番", "進入コース", "選手名", "評価スコア",
                     "1着評価", "2着評価", "3着評価", "展示タイム", "展示ST",
+                    "展示STと過去同コース平均の差", "展示ST本人比較",
                     "過去同コース出走数", "過去同コース1着率(%)",
                     "過去同コース3連対率(%)", "過去同コース平均ST順位",
                     "過去同コースSTばらつき", "ST有効回数", "スタート評価補正",
