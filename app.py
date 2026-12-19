@@ -1304,34 +1304,53 @@ def main():
                 detailed_reason_rows = []
                 saved_ranking = st.session_state["last_ranking"].set_index("枠番")
                 for combo, probability in st.session_state["last_main"]:
-                    details = {"3連単": "-".join(map(str, combo))}
                     for position, boat_no in enumerate(combo, 1):
                         item = saved_ranking.loc[int(boat_no)]
                         role_col = {1: "1着評価", 2: "2着評価", 3: "3着評価"}[position]
-                        parts = [f"{item['選手名']}（{role_col} {num(item.get(role_col), 0):.3f}）"]
-                        exhibition_time = num(item.get("展示タイム"))
-                        exhibition_st = num(item.get("展示ST"))
-                        motor_rate = num(item.get("モーター2連対率"))
-                        if pd.notna(exhibition_time):
-                            parts.append(f"展示タイム {exhibition_time:.2f}秒")
-                        if pd.notna(exhibition_st):
-                            parts.append(f"展示ST {exhibition_st:.2f}")
-                        if pd.notna(motor_rate):
-                            parts.append(f"モーター2連対率 {motor_rate:.1f}%")
-                        same_course = num(item.get("過去同コース出走数"), 0)
-                        same_rate = num(item.get("過去同コース3連対率(%)"))
-                        if same_course > 0 and pd.notna(same_rate):
-                            parts.append(f"同コース実績 {same_rate:.1f}%（{int(same_course)}走）")
-                        details[f"{position}着の理由（{boat_no}号艇）"] = "／".join(parts)
-                    detailed_reason_rows.append(details)
+                        role_rank = int(
+                            st.session_state["last_ranking"][role_col]
+                            .rank(ascending=False, method="min")
+                            .loc[item.name]
+                        )
+                        details = {
+                            "3連単": "-".join(map(str, combo)),
+                            "着順": f"{position}着",
+                            "艇・選手": f"{int(boat_no)}号艇 {item['選手名']}",
+                            "進入コース": f"{int(item['進入コース'])}コース",
+                            "着順評価": f"{role_rank}位／6艇（{num(item.get(role_col), 0):.3f}）",
+                        }
+                        evidence = []
+                        for column, label, suffix, digits in [
+                            ("全国勝率", "全国勝率", "", 2),
+                            ("当地勝率", "当地勝率", "", 2),
+                            ("モーター2連対率", "モーター2連対率", "%", 1),
+                            ("モーター3連対率", "モーター3連対率", "%", 1),
+                            ("ボート2連対率", "ボート2連対率", "%", 1),
+                            ("平均ST", "平均ST", "", 3),
+                            ("展示タイム", "展示タイム", "秒", 2),
+                            ("展示ST", "展示ST", "", 2),
+                            ("過去同コース1着率(%)", "同コース1着率", "%", 1),
+                            ("過去同コース2連対率(%)", "同コース2連対率", "%", 1),
+                            ("過去同コース3連対率(%)", "同コース3連対率", "%", 1),
+                            ("過去同コース平均ST", "同コース平均ST", "", 3),
+                        ]:
+                            value = num(item.get(column))
+                            if pd.notna(value):
+                                evidence.append(f"{label} {value:.{digits}f}{suffix}")
+                        starts = int(num(item.get("過去同コース出走数"), 0))
+                        if starts > 0:
+                            evidence.append(f"同コース過去 {starts}走")
+                        details["評価に使ったデータ"] = "／".join(evidence) if evidence else "取得できた比較データなし"
+                        detailed_reason_rows.append(details)
                 st.dataframe(
                     pd.DataFrame(detailed_reason_rows),
                     use_container_width=True,
                     hide_index=True,
                 )
                 st.caption(
-                    "各着順の理由は、その艇の評価値と取得できた展示・モーター・同コース実績を表示しているよ。"
-                    "数値は予測の根拠となる比較材料で、着順や的中を保証するものではないよ。"
+                    "買い目ごとに1着・2着・3着の艇を1行ずつ表示。着順評価は今回の6艇内の順位で、"
+                    "実際の着順確率ではないよ。平均ST・展示STは小さい数値ほど早い傾向。"
+                    "データ未取得の項目は表示されないよ。"
                 )
                 st.caption("強み・不安材料は出走艇同士の比較と取得データに基づく目安。未取得項目や中央値付近は評価できない場合があるよ。的中を保証するものではないよ。")
 
