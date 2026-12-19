@@ -460,7 +460,65 @@ def main():
         return float(score if high else 100 - score)
 
 
-    def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, followup_stats, model):
+    def get_recent_form(history, registration, current_course):
+        """登録番号ごとの直近10走を集計。最新走を先頭にして、少数データは補正を弱める。"""
+        empty = {
+            "直近10走数": 0, "直近10走1着率(%)": np.nan,
+            "直近10走2連対率(%)": np.nan, "直近10走3連対率(%)": np.nan,
+            "直近10走平均ST": np.nan, "直近10走平均ST順位": np.nan,
+            "直近5走3連対率(%)": np.nan, "前5走3連対率(%)": np.nan,
+            "直近傾向": "データ不足", "別コース出走数": 0,
+            "別コース3連対率(%)": np.nan,
+        }
+        if history.empty or not registration:
+            return empty
+        rows = history[history["登録番号"].astype(str) == str(registration)].copy()
+        if rows.empty:
+            return empty
+        rows["_日付順"] = pd.to_datetime(rows["日付"], errors="coerce")
+        rows = rows.sort_values(["_日付順", "レース", "場番号"], ascending=[False, False, True]).head(10)
+        if rows.empty:
+            return empty
+        count = len(rows)
+        places = pd.to_numeric(rows["着順"], errors="coerce")
+        result = dict(empty)
+        result.update({
+            "直近10走数": count,
+            "直近10走1着率(%)": round(float((places == 1).mean() * 100), 1),
+            "直近10走2連対率(%)": round(float((places <= 2).mean() * 100), 1),
+            "直近10走3連対率(%)": round(float((places <= 3).mean() * 100), 1),
+        })
+        valid_st = pd.to_numeric(rows["ST"], errors="coerce")
+        valid_st = valid_st[valid_st >= 0]
+        if not valid_st.empty:
+            result["直近10走平均ST"] = round(float(valid_st.mean()), 3)
+        valid_rank = pd.to_numeric(rows["ST順位"], errors="coerce").dropna()
+        if not valid_rank.empty:
+            result["直近10走平均ST順位"] = round(float(valid_rank.mean()), 2)
+        if count >= 10:
+            newest = places.iloc[:5]
+            previous = places.iloc[5:10]
+            newest_rate = float((newest <= 3).mean() * 100)
+            previous_rate = float((previous <= 3).mean() * 100)
+            result["直近5走3連対率(%)"] = round(newest_rate, 1)
+            result["前5走3連対率(%)"] = round(previous_rate, 1)
+            if newest_rate - previous_rate >= 20:
+                result["直近傾向"] = "上向き"
+            elif previous_rate - newest_rate >= 20:
+                result["直近傾向"] = "下向き"
+            else:
+                result["直近傾向"] = "横ばい"
+        elif count >= 5:
+            result["直近傾向"] = "比較データ不足"
+        off_course = rows[pd.to_numeric(rows["本番コース"], errors="coerce") != int(current_course)]
+        if not off_course.empty:
+            off_places = pd.to_numeric(off_course["着順"], errors="coerce")
+            result["別コース出走数"] = len(off_course)
+            result["別コース3連対率(%)"] = round(float((off_places <= 3).mean() * 100), 1)
+        return result
+
+
+    def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, followup_stats, history, model):
         race = race_df.copy().sort_values("枠番").reset_index(drop=True)
         X = race.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan)
         model_probs = None
@@ -483,6 +541,7 @@ def main():
                     & (player_stats["本番コース"] == course)
                 ]
             hist = player.iloc[0] if not player.empty else None
+            recent = get_recent_form(history, registration, course)
 
             if model_probs is not None:
                 p1, p2, p3 = model_probs[index]
@@ -626,6 +685,14 @@ def main():
                 p2 = p2 * (1 - recent_weight) + (num(hist["2連対率(%)"], 33.3) / 100) * recent_weight
                 p3 = p3 * (1 - recent_weight) + (num(hist["3連対率(%)"], 50) / 100) * recent_weight
 
+            # 直近10走の調子を控えめに反映（5走未満は予想補正に使わない）。
+            recent_count = int(recent.get("直近10走数", 0))
+            if recent_count >= 5:
+                recent_weight = 0.08
+                p1 = p1 * (1 - recent_weight) + (num(recent.get("直近10走1着率(%)"), 16.7) / 100) * recent_weight
+                p2 = p2 * (1 - recent_weight) + (num(recent.get("直近10走2連対率(%)"), 33.3) / 100) * recent_weight
+                p3 = p3 * (1 - recent_weight) + (num(recent.get("直近10走3連対率(%)"), 50.0) / 100) * recent_weight
+
             # コース別の得意な決まり手を1着評価へ反映。
             # 勝ち数が少ない選手は補正せず、最大でも約5%の小さな補正に留める。
             technique_factor = 1.0
@@ -678,6 +745,7 @@ def main():
                 "ST有効回数": int(num(hist.get("ST有効回数"), 0)) if hist is not None else 0,
                 "スタート評価補正": round(st_factor, 3),
                 "決まり手評価補正": round(technique_factor, 3),
+                **recent,
                 "風速": racer["風速"], "風向": racer["風向"], "波高": racer["波高"],
                 "水面条件補正": round(water_factor, 3),
                 "会場1コース逃げ率(%)": venue_escape_rate,
@@ -1092,7 +1160,7 @@ def main():
         
             if st.button("このレースを予想する", type="primary", use_container_width=True):
                 ranking, main, upset, all_combos, combo_reasons, combo_strengths, combo_risks = predict_race(
-                    race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, followup_stats, model
+                    race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, followup_stats, history_df, model
                 )
                 st.session_state["last_combo_reasons"] = combo_reasons
                 st.session_state["last_combo_strengths"] = combo_strengths
@@ -1276,6 +1344,22 @@ def main():
                     hide_index=True,
                 )
                 st.caption("評価値は今回の6艇の中で比較するための目安で、実際の着順確率ではないよ。順位の数字が小さいほど、その着順の評価が高いよ。")
+
+                st.markdown("### 直近10走の調子")
+                recent_columns = [
+                    "枠番", "選手名", "直近10走数", "直近10走1着率(%)",
+                    "直近10走2連対率(%)", "直近10走3連対率(%)",
+                    "直近10走平均ST", "直近10走平均ST順位", "直近傾向",
+                    "別コース出走数", "別コース3連対率(%)",
+                ]
+                recent_view = ranking[[column for column in recent_columns if column in ranking.columns]].copy()
+                st.dataframe(recent_view, use_container_width=True, hide_index=True)
+                st.caption(
+                    "直近10走は登録番号ごとの新しい結果から集計。直近5走とその前の5走の3連対率を比べて傾向を表示。"
+                    "別コース成績は直近10走のうち今回の進入コース以外で走った成績だよ。"
+                    "予想への補正は5走以上ある場合でも小さく8%だけ反映し、10走未満では傾向比較をしないよ。"
+                    "少数の結果なので、調子の断定ではなく参考情報として見てね。"
+                )
 
                 st.markdown("### 各艇の評価ポイント")
                 detail_rows = []
