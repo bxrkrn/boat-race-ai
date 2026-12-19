@@ -466,6 +466,9 @@ def main():
             "直近10走数": 0, "直近10走1着率(%)": np.nan,
             "直近10走2連対率(%)": np.nan, "直近10走3連対率(%)": np.nan,
             "直近10走平均ST": np.nan, "直近10走平均ST順位": np.nan,
+            "直近10走STばらつき": np.nan, "直近10走ST順位ばらつき": np.nan,
+            "直近10走F回数": 0, "直近10走ST有効数": 0,
+            "スタート安定度": "データ不足", "直近ST比較": "比較データ不足",
             "直近5走3連対率(%)": np.nan, "前5走3連対率(%)": np.nan,
             "直近傾向": "データ不足", "別コース出走数": 0,
             "別コース3連対率(%)": np.nan,
@@ -488,13 +491,21 @@ def main():
             "直近10走2連対率(%)": round(float((places <= 2).mean() * 100), 1),
             "直近10走3連対率(%)": round(float((places <= 3).mean() * 100), 1),
         })
-        valid_st = pd.to_numeric(rows["ST"], errors="coerce")
-        valid_st = valid_st[valid_st >= 0]
+        all_st = pd.to_numeric(rows["ST"], errors="coerce")
+        result["直近10走F回数"] = int((all_st < 0).sum())
+        valid_st = all_st[all_st >= 0]
+        result["直近10走ST有効数"] = int(valid_st.count())
         if not valid_st.empty:
             result["直近10走平均ST"] = round(float(valid_st.mean()), 3)
+            result["直近10走STばらつき"] = round(float(valid_st.std()), 3) if len(valid_st) >= 2 else np.nan
         valid_rank = pd.to_numeric(rows["ST順位"], errors="coerce").dropna()
         if not valid_rank.empty:
             result["直近10走平均ST順位"] = round(float(valid_rank.mean()), 2)
+            result["直近10走ST順位ばらつき"] = round(float(valid_rank.std()), 2) if len(valid_rank) >= 2 else np.nan
+            top3_share = float((valid_rank <= 3).mean() * 100)
+            rank_spread = num(result["直近10走ST順位ばらつき"])
+            if len(valid_rank) >= 5 and pd.notna(rank_spread):
+                result["スタート安定度"] = "安定" if rank_spread <= 1.5 and top3_share >= 50 else ("ばらつきあり" if rank_spread >= 2.0 else "標準")
         if count >= 10:
             newest = places.iloc[:5]
             previous = places.iloc[5:10]
@@ -579,6 +590,29 @@ def main():
                     if pd.notna(st_spread):
                         # ばらつきが小さいほど安定。極端な補正は避ける。
                         st_factor *= max(0.97, min(1.02, 1.02 - st_spread * 0.12))
+            # 直近10走のスタート傾向を追加評価。Fや順位のばらつきも控えめに反映。
+            recent_st = num(recent.get("直近10走平均ST"))
+            recent_rank = num(recent.get("直近10走平均ST順位"))
+            rank_spread_recent = num(recent.get("直近10走ST順位ばらつき"))
+            recent_f_count = int(num(recent.get("直近10走F回数"), 0))
+            recent_st_factor = 1.0
+            if int(recent.get("直近10走ST有効数", 0)) >= 5:
+                if pd.notna(recent_st):
+                    if hist is not None and pd.notna(num(hist.get("平均ST"))):
+                        # 同コースの過去平均より最近が早いかを比較。最大約2%の補正。
+                        difference = num(hist.get("平均ST")) - recent_st
+                        recent_st_factor *= max(0.98, min(1.02, 1 + difference * 0.5))
+                    else:
+                        recent_st_factor *= max(0.985, min(1.015, 1 + (0.16 - recent_st) * 0.12))
+                if pd.notna(recent_rank):
+                    recent_st_factor *= max(0.985, min(1.015, 1 + (3.5 - recent_rank) * 0.012))
+                if pd.notna(rank_spread_recent):
+                    # 順位の散らばりが大きい場合は安定性を少し下げる。
+                    recent_st_factor *= max(0.985, min(1.005, 1.005 - max(0, rank_spread_recent - 1.2) * 0.008))
+            if recent_f_count:
+                recent_st_factor *= max(0.97, 1 - recent_f_count * 0.015)
+            st_factor *= recent_st_factor
+
             p1 *= st_factor
             p2 *= 1 + (st_factor - 1) * 0.75
             p3 *= 1 + (st_factor - 1) * 0.50
@@ -1349,8 +1383,10 @@ def main():
                 recent_columns = [
                     "枠番", "選手名", "直近10走数", "直近10走1着率(%)",
                     "直近10走2連対率(%)", "直近10走3連対率(%)",
-                    "直近10走平均ST", "直近10走平均ST順位", "直近傾向",
-                    "別コース出走数", "別コース3連対率(%)",
+                    "直近10走平均ST", "直近10走平均ST順位",
+                    "直近10走STばらつき", "直近10走ST順位ばらつき",
+                    "直近10走F回数", "直近10走ST有効数", "スタート安定度",
+                    "直近傾向", "別コース出走数", "別コース3連対率(%)",
                 ]
                 recent_view = ranking[[column for column in recent_columns if column in ranking.columns]].copy()
                 st.dataframe(recent_view, use_container_width=True, hide_index=True)
@@ -1358,7 +1394,8 @@ def main():
                     "直近10走は登録番号ごとの新しい結果から集計。直近5走とその前の5走の3連対率を比べて傾向を表示。"
                     "別コース成績は直近10走のうち今回の進入コース以外で走った成績だよ。"
                     "予想への補正は5走以上ある場合でも小さく8%だけ反映し、10走未満では傾向比較をしないよ。"
-                    "少数の結果なので、調子の断定ではなく参考情報として見てね。"
+                    "スタート補正は直近ST・平均ST順位・順位のばらつき・F回数を使用し、影響は小さく制限しているよ。"
+                    "STが早くても順位のばらつきが大きい場合は安定評価を下げる。少数の結果なので参考情報として見てね。"
                 )
 
                 st.markdown("### 各艇の評価ポイント")
