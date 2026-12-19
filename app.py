@@ -1851,8 +1851,6 @@ def main():
             "同じレース内で同じ値が複数回記録されていないかを確認しているよ。"
         )
         if malformed_races == 0 and invalid_items == 0:
-        )
-        if malformed_races == 0 and invalid_items == 0:
             st.success("過去結果は6艇分・1〜6着の形式でそろっているよ。")
         else:
             st.warning("一部の過去結果に欠損や重複の可能性があるよ。該当データは分析結果に影響する場合があるよ。")
