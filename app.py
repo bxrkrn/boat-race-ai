@@ -2937,6 +2937,24 @@ def main():
                     st.caption("3着艇ごとの参考評価を集計できる買い目がないよ。")
                 st.caption("参考評価は買い目内の相対評価で、実際の的中確率ではないよ。")
 
+                # 各着順で何艇をカバーしているかを一覧化
+                st.markdown("#### 本線・穴候補の着順別カバー範囲")
+                coverage_rows = []
+                for position, position_label in [(0, "1着"), (1, "2着"), (2, "3着")]:
+                    main_boats = sorted({int(combo[position]) for combo, _ in main_combos if len(combo) == 3})
+                    upset_boats = sorted({int(combo[position]) for combo, _ in upset_combos if len(combo) == 3})
+                    coverage_rows.append({
+                        "着順": position_label,
+                        "本線で登場する艇": "・".join(f"{b}号艇" for b in main_boats) if main_boats else "なし",
+                        "本線のカバー数": f"{len(main_boats)}/6",
+                        "穴候補で登場する艇": "・".join(f"{b}号艇" for b in upset_boats) if upset_boats else "なし",
+                        "穴候補のカバー数": f"{len(upset_boats)}/6",
+                        "本線で未登場": "・".join(f"{b}号艇" for b in range(1, 7) if b not in main_boats) or "なし",
+                        "穴候補で未登場": "・".join(f"{b}号艇" for b in range(1, 7) if b not in upset_boats) or "なし",
+                    })
+                st.dataframe(pd.DataFrame(coverage_rows), use_container_width=True, hide_index=True)
+                st.caption("カバー範囲は買い目に含まれる艇の種類を示すだけで、各艇の着順確率や買い目の的中率ではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
