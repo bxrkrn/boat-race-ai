@@ -1805,15 +1805,36 @@ def main():
             着順合計=("着順チェック", "sum"),
             登録番号種類数=("登録番号チェック", "nunique"),
         )
-        malformed_races = int((
+        malformed_mask = (
             (race_checks["出走データ数"] != 6)
             | (race_checks["着順種類数"] != 6)
             | (race_checks["枠番種類数"] != 6)
             | (race_checks["本番コース種類数"] != 6)
             | (race_checks["着順合計"] != 21)
             | (race_checks["登録番号種類数"] != 6)
-        ).sum())
+        )
+        malformed_races = int(malformed_mask.sum())
         racer_id_issues = int((history_check["登録番号チェック"].isna()).sum())
+        duplicate_racer_rows = int(
+            history_check["登録番号チェック"].notna()
+            & history_check.duplicated(["レースID", "登録番号チェック"], keep=False)
+        )
+        duplicate_frame_rows = int(
+            history_check["枠番チェック"].notna()
+            & history_check.duplicated(["レースID", "枠番チェック"], keep=False)
+        )
+        duplicate_course_rows = int(
+            history_check["本番コースチェック"].notna()
+            & history_check.duplicated(["レースID", "本番コースチェック"], keep=False)
+        )
+        duplicate_finish_rows = int(
+            history_check["着順チェック"].notna()
+            & history_check.duplicated(["レースID", "着順チェック"], keep=False)
+        )
+        duplicate_detail = (
+            duplicate_racer_rows + duplicate_frame_rows
+            + duplicate_course_rows + duplicate_finish_rows
+        )
         integrity_cols = st.columns(3)
         integrity_cols[0].metric("確認したレース数", f"{len(race_checks):,}")
         integrity_cols[1].metric("形式に問題のあるレース", f"{malformed_races:,}")
@@ -1823,7 +1844,13 @@ def main():
             f"1〜6以外・小数値 {out_of_range_items:,}項目｜レースID欠損 {missing_race_ids:,}件｜"
             f"レースIDと日付・場・R番号の不一致 {race_id_mismatches:,}件｜"
             f"登録番号欠損 {racer_id_issues:,}件。"
-            "同じレース内で登録番号が重複している場合も、形式に問題のあるレースとして数えるよ。"
+        )
+        st.caption(
+            f"重複行の検出：登録番号 {duplicate_racer_rows:,}行｜枠番 {duplicate_frame_rows:,}行｜"
+            f"本番コース {duplicate_course_rows:,}行｜着順 {duplicate_finish_rows:,}行。"
+            "同じレース内で同じ値が複数回記録されていないかを確認しているよ。"
+        )
+        if malformed_races == 0 and invalid_items == 0:
         )
         if malformed_races == 0 and invalid_items == 0:
             st.success("過去結果は6艇分・1〜6着の形式でそろっているよ。")
