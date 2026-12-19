@@ -1904,6 +1904,19 @@ def main():
                             score_errors.append(f"{score_column}に欠損または計算不能な値")
                         elif (values < 0).any():
                             score_errors.append(f"{score_column}にマイナス値")
+                    if not any(column in missing_score_columns for column in ["評価スコア", "1着評価", "2着評価", "3着評価"]):
+                        expected_total = (
+                            pd.to_numeric(ranking["1着評価"], errors="coerce") * 0.55
+                            + pd.to_numeric(ranking["2着評価"], errors="coerce") * 0.30
+                            + pd.to_numeric(ranking["3着評価"], errors="coerce") * 0.15
+                        )
+                        actual_total = pd.to_numeric(ranking["評価スコア"], errors="coerce")
+                        if not np.allclose(expected_total.to_numpy(dtype=float), actual_total.to_numpy(dtype=float), rtol=1e-6, atol=1e-8, equal_nan=False):
+                            score_errors.append("総合評価が1着55%・2着30%・3着15%の計算式と一致しない")
+                    if "順位" in ranking.columns:
+                        ranks = pd.to_numeric(ranking["順位"], errors="coerce")
+                        if ranks.isna().any() or sorted(ranks.astype(int).tolist()) != [1, 2, 3, 4, 5, 6]:
+                            score_errors.append("総合順位が1〜6位で正しく付いていない")
 
                 if score_errors:
                     st.error("選手評価データに確認が必要な項目があるよ。")
