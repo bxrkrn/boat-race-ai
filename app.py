@@ -736,30 +736,39 @@ def main():
                 p2 = p2 * (1 - recent_weight) + (num(recent.get("直近10走2連対率(%)"), 33.3) / 100) * recent_weight
                 p3 = p3 * (1 - recent_weight) + (num(recent.get("直近10走3連対率(%)"), 50.0) / 100) * recent_weight
 
-            # コース別の得意な決まり手を1着評価へ反映。
-            # 勝ち数が少ない選手は補正せず、最大でも約5%の小さな補正に留める。
+            # 選手のコース別実績から、得意な勝ち方と展開適性を判定。
             technique_factor = 1.0
-            if hist is not None and num(hist.get("出走数"), 0) >= 8:
+            preferred_share = np.nan
+            technique_label = "データ不足"
+            course_record_count = num(hist.get("出走数"), 0) if hist is not None else 0
+            total_wins = 0
+            if hist is not None and course_record_count >= 8:
                 if course == 1:
-                    preferred_wins = num(hist.get("決まり手_逃げ"), 0)
                     relevant = ["決まり手_逃げ"]
+                    technique_label = "逃げ"
                 elif course == 2:
-                    preferred_wins = num(hist.get("決まり手_差し"), 0)
                     relevant = ["決まり手_差し"]
+                    technique_label = "差し"
                 elif course in (3, 4):
                     relevant = ["決まり手_まくり", "決まり手_まくり差し"]
-                    preferred_wins = sum(num(hist.get(key), 0) for key in relevant)
+                    technique_label = "まくり・まくり差し"
                 else:
                     relevant = ["決まり手_まくり", "決まり手_まくり差し", "決まり手_差し"]
-                    preferred_wins = sum(num(hist.get(key), 0) for key in relevant)
+                    technique_label = "まくり系・差し"
+                preferred_wins = sum(num(hist.get(key), 0) for key in relevant)
                 total_wins = sum(
                     num(value, 0) for key, value in hist.items()
                     if str(key).startswith("決まり手_")
                 )
                 if total_wins >= 2:
-                    preferred_share = preferred_wins / total_wins
-                    technique_factor = max(0.95, min(1.05, 1 + (preferred_share - 0.35) * 0.10))
+                    preferred_share = preferred_wins / total_wins * 100
+                    # コース別勝ち方の傾向を最大約3%だけ1着評価へ反映。
+                    technique_factor = max(0.97, min(1.03, 1 + (preferred_share / 100 - 0.35) * 0.06))
                     p1 *= technique_factor
+                else:
+                    technique_label = "勝ち方データ不足"
+            elif hist is not None:
+                technique_label = "出走数不足"
 
             f_count = num(racer["F回数"], 0)
             p1 *= max(0.78, 1 - f_count * 0.025)
@@ -778,6 +787,10 @@ def main():
                 "直近同コース1着率(%)": num(hist.get("1着率(%)")) if hist is not None else np.nan,
                 "直近同コース2連対率(%)": num(hist.get("2連対率(%)")) if hist is not None else np.nan,
                 "直近同コース3連対率(%)": num(hist.get("3連対率(%)")) if hist is not None else np.nan,
+                "得意な展開": technique_label,
+                "得意展開の勝ち方割合(%)": round(preferred_share, 1) if pd.notna(preferred_share) else np.nan,
+                "今回コース出走数": int(course_record_count),
+                "今回コース勝利数": int(total_wins),
                 "過去同コース出走数": int(hist["出走数"]) if hist is not None else 0,
                 "過去同コース1着率(%)": num(hist["1着率(%)"]) if hist is not None else np.nan,
                 "過去同コース2連対率(%)": num(hist["2連対率(%)"]) if hist is not None else np.nan,
@@ -1387,6 +1400,22 @@ def main():
                     hide_index=True,
                 )
                 st.caption("評価値は今回の6艇の中で比較するための目安で、実際の着順確率ではないよ。順位の数字が小さいほど、その着順の評価が高いよ。")
+
+                st.markdown("### 選手ごとの得意な展開・勝ち方")
+                style_columns = [
+                    "枠番", "進入コース", "選手名", "得意な展開",
+                    "得意展開の勝ち方割合(%)", "今回コース出走数", "今回コース勝利数",
+                    "直近同コース1着率(%)", "直近同コース2連対率(%)",
+                    "直近同コース3連対率(%)",
+                ]
+                style_view = ranking[[column for column in style_columns if column in ranking.columns]].copy()
+                st.dataframe(style_view, use_container_width=True, hide_index=True)
+                st.caption(
+                    "今回の進入コースでの過去成績を使い、1コースは逃げ、2コースは差し、"
+                    "3・4コースはまくり系、5・6コースはまくり系・差しの勝ち方を確認。"
+                    "同コース8走以上かつ決まり手の勝利数2回以上で傾向を表示し、予想補正は小さく制限しているよ。"
+                    "これは展開の断定ではなく、過去の勝ち方の参考情報だよ。"
+                )
 
                 st.markdown("### 直近10走の調子")
                 recent_columns = [
