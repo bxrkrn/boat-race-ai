@@ -410,13 +410,15 @@ def main():
         if winners.empty:
             return pd.DataFrame()
         winners["攻め分類"] = winners["決まり手"].map(
-            lambda value: "差し" if value == "差し" else (
-                "まくり系" if value in ("まくり", "まくり差し") else "その他"
+            lambda value: "逃げ" if value == "逃げ" else (
+                "差し" if value == "差し" else (
+                    "まくり系" if value in ("まくり", "まくり差し") else "その他"
+                )
             )
         )
         grouped = winners.groupby(["レース場", "本番コース", "攻め分類"]).size().unstack(fill_value=0)
         grouped["1着数"] = grouped.sum(axis=1)
-        for label in ["差し", "まくり系"]:
+        for label in ["逃げ", "差し", "まくり系"]:
             if label not in grouped.columns:
                 grouped[label] = 0
             grouped[f"{label}率(%)"] = grouped[label] / grouped["1着数"] * 100
@@ -736,9 +738,11 @@ def main():
                 p2 = p2 * (1 - recent_weight) + (num(recent.get("直近10走2連対率(%)"), 33.3) / 100) * recent_weight
                 p3 = p3 * (1 - recent_weight) + (num(recent.get("直近10走3連対率(%)"), 50.0) / 100) * recent_weight
 
-            # 選手のコース別実績から、得意な勝ち方と展開適性を判定。
+            # 選手のコース別実績を、同じ会場・同じコースの勝ち方傾向と比較する。
             technique_factor = 1.0
             preferred_share = np.nan
+            venue_style_rate = np.nan
+            style_gap = np.nan
             technique_label = "データ不足"
             course_record_count = num(hist.get("出走数"), 0) if hist is not None else 0
             total_wins = 0
@@ -746,15 +750,19 @@ def main():
                 if course == 1:
                     relevant = ["決まり手_逃げ"]
                     technique_label = "逃げ"
+                    venue_style_column = "逃げ率(%)"
                 elif course == 2:
                     relevant = ["決まり手_差し"]
                     technique_label = "差し"
+                    venue_style_column = "差し率(%)"
                 elif course in (3, 4):
                     relevant = ["決まり手_まくり", "決まり手_まくり差し"]
                     technique_label = "まくり・まくり差し"
+                    venue_style_column = "まくり系率(%)"
                 else:
                     relevant = ["決まり手_まくり", "決まり手_まくり差し", "決まり手_差し"]
                     technique_label = "まくり系・差し"
+                    venue_style_column = None
                 preferred_wins = sum(num(hist.get(key), 0) for key in relevant)
                 total_wins = sum(
                     num(value, 0) for key, value in hist.items()
@@ -762,8 +770,22 @@ def main():
                 )
                 if total_wins >= 1:
                     preferred_share = preferred_wins / total_wins * 100
-                    # 少数データの影響を抑え、勝ち方補正は最大約1%に限定。
-                    technique_factor = max(0.99, min(1.01, 1 + (preferred_share / 100 - 0.35) * 0.02))
+                    venue_row = venue_technique_stats[
+                        (venue_technique_stats["レース場"] == racer["レース場"])
+                        & (venue_technique_stats["本番コース"] == course)
+                    ] if not venue_technique_stats.empty else pd.DataFrame()
+                    if not venue_row.empty and num(venue_row.iloc[0].get("1着数"), 0) >= 10:
+                        venue_item = venue_row.iloc[0]
+                        if course in (5, 6):
+                            venue_style_rate = num(venue_item.get("まくり系率(%)"), 0) + num(venue_item.get("差し率(%)"), 0)
+                        elif venue_style_column:
+                            venue_style_rate = num(venue_item.get(venue_style_column), np.nan)
+                    # 会場平均との差で評価。少数データの影響を抑え、補正幅は最大約1%。
+                    if pd.notna(venue_style_rate):
+                        style_gap = preferred_share - venue_style_rate
+                        technique_factor = max(0.99, min(1.01, 1 + style_gap / 100 * 0.02))
+                    else:
+                        technique_factor = max(0.99, min(1.01, 1 + (preferred_share / 100 - 0.35) * 0.02))
                     p1 *= technique_factor
                     if course_record_count < 8 or total_wins < 2:
                         technique_label += "（参考）"
@@ -791,6 +813,9 @@ def main():
                 "直近同コース3連対率(%)": num(hist.get("3連対率(%)")) if hist is not None else np.nan,
                 "得意な展開": technique_label,
                 "得意展開の勝ち方割合(%)": round(preferred_share, 1) if pd.notna(preferred_share) else np.nan,
+                "会場同コース勝ち方割合(%)": round(venue_style_rate, 1) if pd.notna(venue_style_rate) else np.nan,
+                "選手と会場の差(ポイント)": round(style_gap, 1) if pd.notna(style_gap) else np.nan,
+                "得意展開評価補正": round(technique_factor, 3),
                 "今回コース出走数": int(course_record_count),
                 "今回コース勝利数": int(total_wins),
                 "過去同コース出走数": int(hist["出走数"]) if hist is not None else 0,
@@ -1406,7 +1431,9 @@ def main():
                 st.markdown("### 選手ごとの得意な展開・勝ち方")
                 style_columns = [
                     "枠番", "進入コース", "選手名", "得意な展開",
-                    "得意展開の勝ち方割合(%)", "今回コース出走数", "今回コース勝利数",
+                    "得意展開の勝ち方割合(%)", "会場同コース勝ち方割合(%)",
+                    "選手と会場の差(ポイント)", "得意展開評価補正",
+                    "今回コース出走数", "今回コース勝利数",
                     "直近同コース1着率(%)", "直近同コース2連対率(%)",
                     "直近同コース3連対率(%)",
                 ]
