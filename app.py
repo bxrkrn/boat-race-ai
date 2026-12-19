@@ -513,14 +513,21 @@ with st.sidebar:
         st.rerun()
 
 with st.spinner("本日の出走表・展示・気象データを取得中..."):
-    today_df = extract_today_rows()
+    try:
+        today_df = extract_today_rows()
+    except Exception as error:
+        today_df = pd.DataFrame()
+        st.warning(f"本日の出走表の取得中に問題が起きたよ：{type(error).__name__}")
 
 if today_df.empty:
-    st.error("本日の出走表を取得できなかったよ。APIの公開状況を確認して、少し時間をおいて更新してね。")
-    st.stop()
+    st.warning("本日の出走表は取得できていないけど、取得できた過去データの分析画面は表示するよ。開催中のレース情報がAPIに公開されるまで、3連単予想は利用できないよ。")
 
 with st.spinner(f"過去{history_days}日分の結果を取得・集計中..."):
-    history_df = get_history(history_days)
+    try:
+        history_df = get_history(history_days)
+    except Exception as error:
+        history_df = pd.DataFrame()
+        st.warning(f"過去データの取得中に問題が起きたよ：{type(error).__name__}")
 
 player_stats = make_player_stats(history_df)
 venue_stats = make_venue_stats(history_df)
@@ -529,7 +536,10 @@ after_escape_stats = make_after_escape_stats(history_df)
 technique_stats = make_technique_stats(history_df)
 
 with st.spinner("過去データから予想モデルを学習中..."):
-    model, model_message = train_model(history_df)
+    try:
+        model, model_message = train_model(history_df)
+    except Exception as error:
+        model, model_message = None, f"モデル学習をスキップ（{type(error).__name__}）。基本評価で予想するよ。"
 
 unique_dates = sorted(history_df["日付"].dropna().astype(str).unique()) if not history_df.empty else []
 st.success(
@@ -545,123 +555,126 @@ tab_prediction, tab_players, tab_venues, tab_data = st.tabs(
 )
 
 with tab_prediction:
-    st.subheader("予想するレース")
-    race_options = (
-        today_df[["場番号", "レース場", "レース"]]
-        .drop_duplicates()
-        .sort_values(["場番号", "レース"])
-    )
-    labels = [f"{row.レース場} {int(row.レース)}R" for row in race_options.itertuples()]
-    selected_label = st.selectbox("レースを選択", labels)
-    selected = race_options.iloc[labels.index(selected_label)]
-    race_df = today_df[
-        (today_df["場番号"] == selected["場番号"])
-        & (today_df["レース"] == selected["レース"])
-    ].sort_values("枠番").copy()
-
-    st.markdown(f"### {selected['レース場']} {int(selected['レース'])}R")
-    if not race_df.empty:
-        first = race_df.iloc[0]
-        wind_code = integer(first["風向番号"])
-        wind_effect = "追い風寄り" if wind_code in range(3, 8) else (
-            "向かい風寄り" if wind_code in range(11, 16) else (
-                "無風" if wind_code == 17 else "横風寄り"
+    if today_df.empty:
+        st.info("本日のレース情報がまだ取得できていないよ。過去データの選手分析・会場分析・データ確認は、上のタブから見られるよ。")
+    else:
+        st.subheader("予想するレース")
+        race_options = (
+            today_df[["場番号", "レース場", "レース"]]
+            .drop_duplicates()
+            .sort_values(["場番号", "レース"])
+        )
+        labels = [f"{row.レース場} {int(row.レース)}R" for row in race_options.itertuples()]
+        selected_label = st.selectbox("レースを選択", labels)
+        selected = race_options.iloc[labels.index(selected_label)]
+        race_df = today_df[
+            (today_df["場番号"] == selected["場番号"])
+            & (today_df["レース"] == selected["レース"])
+        ].sort_values("枠番").copy()
+    
+        st.markdown(f"### {selected['レース場']} {int(selected['レース'])}R")
+        if not race_df.empty:
+            first = race_df.iloc[0]
+            wind_code = integer(first["風向番号"])
+            wind_effect = "追い風寄り" if wind_code in range(3, 8) else (
+                "向かい風寄り" if wind_code in range(11, 16) else (
+                    "無風" if wind_code == 17 else "横風寄り"
+                )
             )
-        )
-        st.caption(
-            f"天候：{first['天候']}｜風向：{first['風向']}（{wind_effect}）｜"
-            f"風速：{first['風速']}m｜波高：{first['波高']}cm｜"
-            f"気温：{first['気温']}℃｜水温：{first['水温']}℃"
-        )
-    show_cols = [
-        "枠番", "進入コース", "選手名", "級別", "年齢", "全国勝率", "全国2連対率",
-        "当地勝率", "当地2連対率", "モーター番号", "モーター2連対率",
-        "ボート番号", "ボート2連対率", "平均ST", "展示タイム", "展示ST",
-        "チルト", "F回数", "L回数", "プロペラ交換", "交換部品",
-    ]
-    st.dataframe(race_df[show_cols], use_container_width=True, hide_index=True)
-
-    changes = race_df[race_df["枠番"] != race_df["進入コース"]]
-    if not changes.empty:
-        st.warning("前付け・進入変化の可能性あり")
-        st.dataframe(changes[["枠番", "選手名", "進入コース"]], use_container_width=True, hide_index=True)
-
-    venue = str(selected["レース場"])
-    if not venue_stats.empty:
-        v = venue_stats[venue_stats["レース場"] == venue]
-        if not v.empty:
-            item = v.iloc[0]
-            st.info(
-                f"{venue}｜1コース逃げ率 {item['1コース逃げ率(%)']}%｜"
-                f"2コース逃がし率 {item['2コース逃がし率(%)']}%｜"
-                f"集計 {int(item['対象レース数'])}レース"
+            st.caption(
+                f"天候：{first['天候']}｜風向：{first['風向']}（{wind_effect}）｜"
+                f"風速：{first['風速']}m｜波高：{first['波高']}cm｜"
+                f"気温：{first['気温']}℃｜水温：{first['水温']}℃"
             )
-
-    if st.button("このレースを予想する", type="primary", use_container_width=True):
-        ranking, main, upset, all_combos = predict_race(
-            race_df, player_stats, venue_course_stats, model
-        )
-        st.session_state["last_ranking"] = ranking
-        st.session_state["last_main"] = main
-        st.session_state["last_upset"] = upset
-        st.session_state["last_all"] = all_combos
-        st.session_state["last_race"] = selected_label
-
-    if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
-        ranking = st.session_state["last_ranking"]
-        st.markdown("### 選手評価ランキング")
-        ranking_cols = [
-            "順位", "枠番", "進入コース", "選手名", "評価スコア",
-            "1着評価", "2着評価", "3着評価", "展示タイム", "展示ST",
-            "過去同コース出走数", "過去同コース1着率(%)",
-            "過去同コース3連対率(%)", "過去同コース平均ST順位",
+        show_cols = [
+            "枠番", "進入コース", "選手名", "級別", "年齢", "全国勝率", "全国2連対率",
+            "当地勝率", "当地2連対率", "モーター番号", "モーター2連対率",
+            "ボート番号", "ボート2連対率", "平均ST", "展示タイム", "展示ST",
+            "チルト", "F回数", "L回数", "プロペラ交換", "交換部品",
         ]
-        st.dataframe(ranking[ranking_cols].round(3), use_container_width=True, hide_index=True)
-
-        st.markdown("### 本線 3連単")
-        main_data = pd.DataFrame([
-            {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
-            for i, (combo, prob) in enumerate(st.session_state["last_main"], 1)
-        ])
-        st.dataframe(main_data, use_container_width=True, hide_index=True)
-
-        st.markdown("### 穴候補 3連単")
-        upset_data = pd.DataFrame([
-            {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
-            for i, (combo, prob) in enumerate(st.session_state["last_upset"], 1)
-        ])
-        st.dataframe(upset_data, use_container_width=True, hide_index=True)
-
-        # 3号艇の壁・4号艇の攻め足は、展示STと展示タイム等からの参考判定
-        three = race_df[race_df["進入コース"] == 3]
-        four = race_df[race_df["進入コース"] == 4]
-        if not three.empty:
-            st.markdown("### 展開の参考チェック")
-            three_row = three.iloc[0]
-            st.write(
-                f"3コース {three_row['選手名']}：展示ST {three_row['展示ST']}。"
-                "3号艇の壁は、展示STと過去同コース成績を合わせて確認してね。"
+        st.dataframe(race_df[show_cols], use_container_width=True, hide_index=True)
+    
+        changes = race_df[race_df["枠番"] != race_df["進入コース"]]
+        if not changes.empty:
+            st.warning("前付け・進入変化の可能性あり")
+            st.dataframe(changes[["枠番", "選手名", "進入コース"]], use_container_width=True, hide_index=True)
+    
+        venue = str(selected["レース場"])
+        if not venue_stats.empty:
+            v = venue_stats[venue_stats["レース場"] == venue]
+            if not v.empty:
+                item = v.iloc[0]
+                st.info(
+                    f"{venue}｜1コース逃げ率 {item['1コース逃げ率(%)']}%｜"
+                    f"2コース逃がし率 {item['2コース逃がし率(%)']}%｜"
+                    f"集計 {int(item['対象レース数'])}レース"
+                )
+    
+        if st.button("このレースを予想する", type="primary", use_container_width=True):
+            ranking, main, upset, all_combos = predict_race(
+                race_df, player_stats, venue_course_stats, model
             )
-        if not four.empty:
-            four_row = four.iloc[0]
-            st.write(
-                f"4コース {four_row['選手名']}：展示タイム {four_row['展示タイム']}秒、"
-                f"モーター2連対率 {four_row['モーター2連対率']}%。"
-                "行き足・伸び足そのものの公式数値ではなく、展示と機力の参考値だよ。"
-            )
-
-        with st.expander("3連単120通りの全評価を見る"):
-            all_data = pd.DataFrame([
-                {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 3)}
-                for i, (combo, prob) in enumerate(st.session_state["last_all"], 1)
+            st.session_state["last_ranking"] = ranking
+            st.session_state["last_main"] = main
+            st.session_state["last_upset"] = upset
+            st.session_state["last_all"] = all_combos
+            st.session_state["last_race"] = selected_label
+    
+        if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
+            ranking = st.session_state["last_ranking"]
+            st.markdown("### 選手評価ランキング")
+            ranking_cols = [
+                "順位", "枠番", "進入コース", "選手名", "評価スコア",
+                "1着評価", "2着評価", "3着評価", "展示タイム", "展示ST",
+                "過去同コース出走数", "過去同コース1着率(%)",
+                "過去同コース3連対率(%)", "過去同コース平均ST順位",
+            ]
+            st.dataframe(ranking[ranking_cols].round(3), use_container_width=True, hide_index=True)
+    
+            st.markdown("### 本線 3連単")
+            main_data = pd.DataFrame([
+                {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
+                for i, (combo, prob) in enumerate(st.session_state["last_main"], 1)
             ])
-            st.dataframe(all_data, use_container_width=True, hide_index=True)
-
-        st.caption(
-            "参考評価は、過去データで学習した各艇の着順傾向を組み合わせた相対値。"
-            "公式の的中確率ではなく、欠損データや展示後の変更で予想は変わるよ。"
-        )
-
+            st.dataframe(main_data, use_container_width=True, hide_index=True)
+    
+            st.markdown("### 穴候補 3連単")
+            upset_data = pd.DataFrame([
+                {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 2)}
+                for i, (combo, prob) in enumerate(st.session_state["last_upset"], 1)
+            ])
+            st.dataframe(upset_data, use_container_width=True, hide_index=True)
+    
+            # 3号艇の壁・4号艇の攻め足は、展示STと展示タイム等からの参考判定
+            three = race_df[race_df["進入コース"] == 3]
+            four = race_df[race_df["進入コース"] == 4]
+            if not three.empty:
+                st.markdown("### 展開の参考チェック")
+                three_row = three.iloc[0]
+                st.write(
+                    f"3コース {three_row['選手名']}：展示ST {three_row['展示ST']}。"
+                    "3号艇の壁は、展示STと過去同コース成績を合わせて確認してね。"
+                )
+            if not four.empty:
+                four_row = four.iloc[0]
+                st.write(
+                    f"4コース {four_row['選手名']}：展示タイム {four_row['展示タイム']}秒、"
+                    f"モーター2連対率 {four_row['モーター2連対率']}%。"
+                    "行き足・伸び足そのものの公式数値ではなく、展示と機力の参考値だよ。"
+                )
+    
+            with st.expander("3連単120通りの全評価を見る"):
+                all_data = pd.DataFrame([
+                    {"順位": i, "3連単": "-".join(map(str, combo)), "参考評価(%)": round(prob, 3)}
+                    for i, (combo, prob) in enumerate(st.session_state["last_all"], 1)
+                ])
+                st.dataframe(all_data, use_container_width=True, hide_index=True)
+    
+            st.caption(
+                "参考評価は、過去データで学習した各艇の着順傾向を組み合わせた相対値。"
+                "公式の的中確率ではなく、欠損データや展示後の変更で予想は変わるよ。"
+            )
+    
 with tab_players:
     st.subheader("選手のコース別成績（過去データ期間）")
     if player_stats.empty:
