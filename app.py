@@ -843,6 +843,9 @@ def main():
             else:
                 summaries.append(f"{course_no}コース:データなし")
         result = dict(empty)
+        risk_adjustment = 1.0
+        stability_adjustment = 1.0
+        speed_adjustment = 1.0
         result["コース別スタート成績"] = " / ".join(summaries)
         current_all = all_course_rows[all_course_rows["_進入"] == int(current_course)]
         result["今回コースF回数"] = int((current_all["_ST"] < 0).sum())
@@ -861,10 +864,10 @@ def main():
         if total_course_starts >= 5:
             if course_f_count >= 2 or recent_f_count >= 2:
                 result["スタート事故リスク"] = "高め"
-                result["コース別ST評価補正"] *= 0.99
+                risk_adjustment = 0.99
             elif course_f_count >= 1 or recent_f_count >= 1:
                 result["スタート事故リスク"] = "注意"
-                result["コース別ST評価補正"] *= 0.995
+                risk_adjustment = 0.995
             else:
                 result["スタート事故リスク"] = "低め"
         current = rows[rows["_進入"] == int(current_course)]
@@ -884,10 +887,10 @@ def main():
             st_spread = num(result["今回コースSTばらつき"], 99)
             if rank_spread <= 1.5 and top3_rate >= 50 and st_spread <= 0.035:
                 result["今回コースST安定度"] = "安定"
-                result["コース別ST評価補正"] = 1.005
+                stability_adjustment = 1.005
             elif rank_spread >= 2.0 or top3_rate < 35 or st_spread >= 0.055:
                 result["今回コースST安定度"] = "ばらつきあり"
-                result["コース別ST評価補正"] = 0.99
+                stability_adjustment = 0.99
             else:
                 result["今回コースST安定度"] = "標準"
         elif len(current_rank) >= 3:
@@ -902,12 +905,12 @@ def main():
                 gap = float(current_st.mean()) - venue_avg
                 result["今回コースST評価"] = "会場平均より早い" if gap <= -0.01 else ("会場平均より遅い" if gap >= 0.01 else "会場平均並み")
                 speed_factor = max(0.995, min(1.005, 1 - gap * 0.08))
-                result["コース別ST評価補正"] = round(max(0.99, min(1.01, result["コース別ST評価補正"] * speed_factor)), 3)
+                speed_adjustment = speed_factor
         elif len(current_st) >= 5:
             result["今回コースST評価"] = "選手STは取得・会場比較データ不足"
         if len(current_st) < 5:
             result["今回コースST評価"] = "出走数不足（5走未満）"
-            result["コース別ST評価補正"] = 1.0
+        result["コース別ST評価補正"] = round(max(0.99, min(1.01, risk_adjustment * stability_adjustment * speed_adjustment)), 3)
         return result
 
     def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history, model):
