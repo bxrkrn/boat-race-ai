@@ -1412,7 +1412,10 @@ def main():
                 risks.append("展示データ不足")
             if num(row.get("過去同コース出走数"), 0) < 3:
                 risks.append("同コース実績不足")
-            if str(row.get("スタート事故リスク", "")) in ["注意", "高い", "要注意", "高リスク"]:
+            f_risk_label = str(row.get("スタート事故リスク", ""))
+            course_f_count = num(row.get("今回コースF回数"), 0)
+            recent_f_count = num(row.get("直近30日F回数"), 0)
+            if f_risk_label in ["注意", "高め", "高い", "要注意", "高リスク"] or course_f_count >= 2 or recent_f_count >= 2:
                 risks.append("Fリスク")
             if str(row.get("今回コースST安定度", "")) in ["不安定", "ばらつき大"]:
                 risks.append("ST不安定")
@@ -1423,9 +1426,14 @@ def main():
             return "・".join(risks) if risks else "目立つ注意材料なし"
 
         scores["注意材料"] = scores.apply(summarize_boat_risks, axis=1)
-        scores["注意レベル"] = scores["注意材料"].apply(
-            lambda value: "高" if value.count("・") >= 2 else ("中" if value != "目立つ注意材料なし" else "低")
-        )
+        def risk_level(row):
+            items = str(row.get("注意材料", ""))
+            label = str(row.get("スタート事故リスク", ""))
+            if label in ["高め", "高い", "高リスク"] or items.count("・") >= 2:
+                return "高"
+            return "中" if items != "目立つ注意材料なし" else "低"
+
+        scores["注意レベル"] = scores.apply(risk_level, axis=1)
 
         by_lane = {int(row["枠番"]): row for _, row in scores.iterrows()}
         combos = []
