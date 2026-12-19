@@ -3749,6 +3749,14 @@ def main():
     with tab_data:
         st.subheader("本日の出走・展示・気象データ")
         st.dataframe(today_df, use_container_width=True, hide_index=True)
+        if not today_df.empty:
+            st.download_button(
+                "📥 本日の出走・展示データをCSV保存",
+                data=today_df.to_csv(index=False).encode("utf-8-sig"),
+                file_name=f"本日の出走データ_{today_date}.csv",
+                mime="text/csv",
+                key="download_today_race_data"
+            )
         st.subheader("過去データの日付別件数")
         if history_df.empty:
             st.info("過去結果データがまだ取得できていないよ。")
@@ -3756,6 +3764,14 @@ def main():
             date_counts = history_df.groupby("日付").size().reset_index(name="艇数")
             st.dataframe(date_counts.sort_values("日付", ascending=False), use_container_width=True, hide_index=True)
             st.caption(f"過去データは {len(unique_dates)} 日分、合計 {len(history_df):,} 艇分")
+            st.download_button(
+                "📥 取得済みの過去結果データをCSV保存",
+                data=history_df.to_csv(index=False).encode("utf-8-sig"),
+                file_name=f"過去結果データ_{history_days}日分.csv",
+                mime="text/csv",
+                key="download_history_race_data",
+                help="現在読み込んでいる期間の過去結果をすべて保存できるよ。"
+            )
             st.subheader("過去結果データ（先頭500件）")
             st.dataframe(history_df.head(500), use_container_width=True, hide_index=True)
 
