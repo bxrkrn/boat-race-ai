@@ -2198,6 +2198,58 @@ def main():
                     mime="text/csv",
                     key="download_prediction_ranking"
                 )
+                all_export_rows = []
+                main_ticket_keys = {
+                    tuple(int(value) for value in item[0])
+                    for item in st.session_state.get("last_main", [])
+                    if isinstance(item, (list, tuple)) and len(item) >= 2
+                    and isinstance(item[0], (list, tuple)) and len(item[0]) == 3
+                }
+                upset_ticket_keys = {
+                    tuple(int(value) for value in item[0])
+                    for item in st.session_state.get("last_upset", [])
+                    if isinstance(item, (list, tuple)) and len(item) >= 2
+                    and isinstance(item[0], (list, tuple)) and len(item[0]) == 3
+                }
+                for item in st.session_state.get("last_all", []):
+                    if not isinstance(item, (list, tuple)) or len(item) < 2:
+                        continue
+                    ticket = item[0]
+                    if not isinstance(ticket, (list, tuple)) or len(ticket) != 3:
+                        continue
+                    try:
+                        ticket_key = tuple(int(value) for value in ticket)
+                        reference_score = float(item[1])
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if len(set(ticket_key)) != 3 or not all(1 <= boat <= 6 for boat in ticket_key):
+                        continue
+                    ticket_label = "-".join(map(str, ticket_key))
+                    if ticket_key in main_ticket_keys and ticket_key in upset_ticket_keys:
+                        category = "本命・穴狙い重複"
+                    elif ticket_key in main_ticket_keys:
+                        category = "本命"
+                    elif ticket_key in upset_ticket_keys:
+                        category = "穴狙い"
+                    else:
+                        category = "その他"
+                    all_export_rows.append({
+                        "レース": selected_label,
+                        "3連単": ticket_label,
+                        "区分": category,
+                        "参考スコア": reference_score,
+                        "評価の根拠": st.session_state.get("last_combo_reasons", {}).get(ticket_label, "確認中"),
+                        "強み": st.session_state.get("last_combo_strengths", {}).get(ticket_label, "確認中"),
+                        "不安材料": st.session_state.get("last_combo_risks", {}).get(ticket_label, "確認中"),
+                    })
+                if all_export_rows:
+                    st.download_button(
+                        "📥 全120通りの組み合わせ・評価理由をCSV保存",
+                        data=pd.DataFrame(all_export_rows).to_csv(index=False).encode("utf-8-sig"),
+                        file_name=f"{selected_label}_全組み合わせ評価.csv",
+                        mime="text/csv",
+                        key="download_all_prediction_combinations"
+                    )
 
                 # 選手ごとの着順評価が正常かを点検。
                 st.markdown("### 選手評価データの自動点検")
