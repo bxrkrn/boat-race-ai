@@ -1957,6 +1957,18 @@ def main():
             with st.expander(f"🔎 問題が見つかったレースの詳細（最大20件・全{len(issue_race_ids):,}件）"):
                 st.caption("レースごとに、どの項目が問題なのかを日本語で確認できるよ。")
                 st.dataframe(issue_detail, use_container_width=True, hide_index=True)
+                bad_history_rows = history_check.loc[
+                    history_check["レースID"].astype(str).isin(issue_race_ids)
+                ].copy()
+                st.caption(f"該当レースの出走データ：{len(bad_history_rows):,}行")
+                st.download_button(
+                    "📥 問題のある過去結果をCSVでダウンロード",
+                    data=bad_history_rows.to_csv(index=False).encode("utf-8-sig"),
+                    file_name="過去結果_問題データ.csv",
+                    mime="text/csv",
+                    key="download_invalid_history_rows",
+                    help="問題が見つかったレースの全出走データを保存できるよ。"
+                )
         else:
             with st.expander("🔎 問題が見つかったレースの詳細"):
                 st.success("問題が見つかったレースはないよ。")
