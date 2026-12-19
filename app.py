@@ -2166,6 +2166,39 @@ def main():
             if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
                 ranking = st.session_state["last_ranking"]
 
+                # 予想した選手評価と買い目をCSVで保存できるようにする。
+                st.markdown("### 📥 このレースの予想結果を保存")
+                export_bets = []
+                for bet_type, bet_list in [
+                    ("本命", st.session_state.get("last_main", [])),
+                    ("穴狙い", st.session_state.get("last_upset", [])),
+                ]:
+                    for bet in bet_list:
+                        if isinstance(bet, (list, tuple)) and len(bet) >= 2:
+                            ticket = bet[0]
+                            if isinstance(ticket, (list, tuple)) and len(ticket) == 3:
+                                export_bets.append({
+                                    "レース": selected_label,
+                                    "区分": bet_type,
+                                    "買い目": "-".join(str(boat) for boat in ticket),
+                                    "参考スコア": bet[1],
+                                })
+                if export_bets:
+                    st.download_button(
+                        "📥 本命・穴狙いの買い目をCSV保存",
+                        data=pd.DataFrame(export_bets).to_csv(index=False).encode("utf-8-sig"),
+                        file_name=f"{selected_label}_買い目.csv",
+                        mime="text/csv",
+                        key="download_prediction_tickets"
+                    )
+                st.download_button(
+                    "📥 6艇の評価ランキングをCSV保存",
+                    data=ranking.to_csv(index=False).encode("utf-8-sig"),
+                    file_name=f"{selected_label}_選手評価.csv",
+                    mime="text/csv",
+                    key="download_prediction_ranking"
+                )
+
                 # 選手ごとの着順評価が正常かを点検。
                 st.markdown("### 選手評価データの自動点検")
                 required_score_columns = ["枠番", "評価スコア", "1着評価", "2着評価", "3着評価"]
