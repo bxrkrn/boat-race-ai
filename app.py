@@ -1835,10 +1835,30 @@ def main():
             duplicate_racer_rows + duplicate_frame_rows
             + duplicate_course_rows + duplicate_finish_rows
         )
-        integrity_cols = st.columns(3)
+        duplicate_row_mask = (
+            (
+                history_check["登録番号チェック"].notna()
+                & history_check.duplicated(["レースID", "登録番号チェック"], keep=False)
+            )
+            | (
+                history_check["枠番チェック"].notna()
+                & history_check.duplicated(["レースID", "枠番チェック"], keep=False)
+            )
+            | (
+                history_check["本番コースチェック"].notna()
+                & history_check.duplicated(["レースID", "本番コースチェック"], keep=False)
+            )
+            | (
+                history_check["着順チェック"].notna()
+                & history_check.duplicated(["レースID", "着順チェック"], keep=False)
+            )
+        )
+        duplicate_races = int(history_check.loc[duplicate_row_mask, "レースID"].nunique())
+        integrity_cols = st.columns(4)
         integrity_cols[0].metric("確認したレース数", f"{len(race_checks):,}")
         integrity_cols[1].metric("形式に問題のあるレース", f"{malformed_races:,}")
-        integrity_cols[2].metric("不正な項目数", f"{invalid_items:,}")
+        integrity_cols[2].metric("重複があるレース", f"{duplicate_races:,}")
+        integrity_cols[3].metric("不正な項目数", f"{invalid_items:,}")
         st.caption(
             f"内訳：着順・枠番・本番コースの欠損 {missing_items:,}項目｜"
             f"1〜6以外・小数値 {out_of_range_items:,}項目｜レースID欠損 {missing_race_ids:,}件｜"
