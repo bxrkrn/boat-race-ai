@@ -1758,9 +1758,16 @@ def main():
         history_check = history_df.copy()
         history_check["着順チェック"] = pd.to_numeric(history_check["着順"], errors="coerce")
         history_check["枠番チェック"] = pd.to_numeric(history_check["枠番"], errors="coerce")
+        if "本番コース" in history_check.columns:
+            history_check["本番コースチェック"] = pd.to_numeric(history_check["本番コース"], errors="coerce")
+        else:
+            history_check["本番コースチェック"] = np.nan
         finish_values = history_check["着順チェック"]
         frame_values = history_check["枠番チェック"]
-        missing_items = int(finish_values.isna().sum() + frame_values.isna().sum())
+        course_values = history_check["本番コースチェック"]
+        missing_items = int(
+            finish_values.isna().sum() + frame_values.isna().sum() + course_values.isna().sum()
+        )
         missing_race_ids = int(history_check["レースID"].isna().sum())
         invalid_finish_values = finish_values.notna() & (
             ~finish_values.between(1, 6) | (finish_values % 1 != 0)
@@ -1768,7 +1775,12 @@ def main():
         invalid_frame_values = frame_values.notna() & (
             ~frame_values.between(1, 6) | (frame_values % 1 != 0)
         )
-        out_of_range_items = int(invalid_finish_values.sum() + invalid_frame_values.sum())
+        invalid_course_values = course_values.notna() & (
+            ~course_values.between(1, 6) | (course_values % 1 != 0)
+        )
+        out_of_range_items = int(
+            invalid_finish_values.sum() + invalid_frame_values.sum() + invalid_course_values.sum()
+        )
         invalid_items = missing_items + out_of_range_items + missing_race_ids
         history_check["登録番号チェック"] = history_check["登録番号"].fillna("").astype(str).str.strip()
         history_check.loc[history_check["登録番号チェック"].isin(["", "nan", "None"]), "登録番号チェック"] = np.nan
@@ -1776,6 +1788,7 @@ def main():
             出走データ数=("着順チェック", "size"),
             着順種類数=("着順チェック", "nunique"),
             枠番種類数=("枠番チェック", "nunique"),
+            本番コース種類数=("本番コースチェック", "nunique"),
             着順合計=("着順チェック", "sum"),
             登録番号種類数=("登録番号チェック", "nunique"),
         )
@@ -1783,6 +1796,7 @@ def main():
             (race_checks["出走データ数"] != 6)
             | (race_checks["着順種類数"] != 6)
             | (race_checks["枠番種類数"] != 6)
+            | (race_checks["本番コース種類数"] != 6)
             | (race_checks["着順合計"] != 21)
             | (race_checks["登録番号種類数"] != 6)
         ).sum())
@@ -1792,7 +1806,7 @@ def main():
         integrity_cols[1].metric("形式に問題のあるレース", f"{malformed_races:,}")
         integrity_cols[2].metric("不正な項目数", f"{invalid_items:,}")
         st.caption(
-            f"内訳：着順・枠番の欠損 {missing_items:,}項目｜"
+            f"内訳：着順・枠番・本番コースの欠損 {missing_items:,}項目｜"
             f"1〜6以外・小数値 {out_of_range_items:,}項目｜レースID欠損 {missing_race_ids:,}件｜"
             f"登録番号欠損 {racer_id_issues:,}件。"
             "同じレース内で登録番号が重複している場合も、形式に問題のあるレースとして数えるよ。"
