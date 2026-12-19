@@ -2792,6 +2792,36 @@ def main():
                     st.caption("比較できる1着→3着ペアがまだないよ。")
                 st.caption("1着と3着の組み合わせを順番つきで集計しているよ。登場点数は実際の的中確率を示すものではないよ。")
 
+                # 本線と穴候補の3連単買い目そのものの重複を比較
+                st.markdown("#### 本線・穴候補の3連単買い目重複チェック")
+                main_combo_counts = {}
+                upset_combo_counts = {}
+                for combo, _ in main_combos:
+                    key = tuple(int(x) for x in combo)
+                    main_combo_counts[key] = main_combo_counts.get(key, 0) + 1
+                for combo, _ in upset_combos:
+                    key = tuple(int(x) for x in combo)
+                    upset_combo_counts[key] = upset_combo_counts.get(key, 0) + 1
+                shared_combos = sorted(set(main_combo_counts) & set(upset_combo_counts))
+                overlap_cols = st.columns(3)
+                overlap_cols[0].metric("本線の買い目数", len(main_combo_counts))
+                overlap_cols[1].metric("穴候補の買い目数", len(upset_combo_counts))
+                overlap_cols[2].metric("両方にある買い目", len(shared_combos))
+                if shared_combos:
+                    overlap_rows = []
+                    for combo in shared_combos:
+                        overlap_rows.append({
+                            "共通する3連単": f"{combo[0]}-{combo[1]}-{combo[2]}",
+                            "本線の登場回数": main_combo_counts[combo],
+                            "穴候補の登場回数": upset_combo_counts[combo],
+                        })
+                    st.dataframe(pd.DataFrame(overlap_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("本線と穴候補に完全一致する3連単買い目はないよ。")
+                main_only = len(set(main_combo_counts) - set(upset_combo_counts))
+                upset_only = len(set(upset_combo_counts) - set(main_combo_counts))
+                st.caption(f"本線だけの買い目は{main_only}点、穴候補だけの買い目は{upset_only}点だよ。登場回数は買い目リスト内の重複数で、的中確率ではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
