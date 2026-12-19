@@ -1781,7 +1781,20 @@ def main():
         out_of_range_items = int(
             invalid_finish_values.sum() + invalid_frame_values.sum() + invalid_course_values.sum()
         )
-        invalid_items = missing_items + out_of_range_items + missing_race_ids
+        # レースIDが日付・場番号・レース番号と一致しているか確認する。
+        required_id_cols = {"日付", "場番号", "レース"}
+        if required_id_cols.issubset(history_check.columns):
+            expected_race_ids = (
+                history_check["日付"].astype(str) + "-"
+                + pd.to_numeric(history_check["場番号"], errors="coerce").astype("Int64").astype(str) + "-"
+                + pd.to_numeric(history_check["レース"], errors="coerce").astype("Int64").astype(str)
+            )
+            race_id_mismatches = int(
+                (history_check["レースID"].notna() & (history_check["レースID"].astype(str) != expected_race_ids)).sum()
+            )
+        else:
+            race_id_mismatches = 0
+        invalid_items = missing_items + out_of_range_items + missing_race_ids + race_id_mismatches
         history_check["登録番号チェック"] = history_check["登録番号"].fillna("").astype(str).str.strip()
         history_check.loc[history_check["登録番号チェック"].isin(["", "nan", "None"]), "登録番号チェック"] = np.nan
         race_checks = history_check.groupby("レースID", dropna=False).agg(
@@ -1808,6 +1821,7 @@ def main():
         st.caption(
             f"内訳：着順・枠番・本番コースの欠損 {missing_items:,}項目｜"
             f"1〜6以外・小数値 {out_of_range_items:,}項目｜レースID欠損 {missing_race_ids:,}件｜"
+            f"レースIDと日付・場・R番号の不一致 {race_id_mismatches:,}件｜"
             f"登録番号欠損 {racer_id_issues:,}件。"
             "同じレース内で登録番号が重複している場合も、形式に問題のあるレースとして数えるよ。"
         )
