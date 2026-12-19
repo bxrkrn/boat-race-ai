@@ -922,6 +922,27 @@ def main():
                     "過去同コースSTばらつき", "ST有効回数", "スタート評価補正",
                 ]
                 st.dataframe(ranking[ranking_cols].round(3), use_container_width=True, hide_index=True)
+
+                st.markdown("### 6艇の着順別評価比較")
+                placement_compare = ranking[
+                    ["枠番", "進入コース", "選手名", "1着評価", "2着評価", "3着評価"]
+                ].copy()
+                placement_compare["1着評価順位"] = placement_compare["1着評価"].rank(
+                    ascending=False, method="min"
+                ).astype(int)
+                placement_compare["2着評価順位"] = placement_compare["2着評価"].rank(
+                    ascending=False, method="min"
+                ).astype(int)
+                placement_compare["3着評価順位"] = placement_compare["3着評価"].rank(
+                    ascending=False, method="min"
+                ).astype(int)
+                placement_compare = placement_compare.sort_values("枠番")
+                st.dataframe(
+                    placement_compare.round(3),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                st.caption("評価値は今回の6艇の中で比較するための目安で、実際の着順確率ではないよ。順位の数字が小さいほど、その着順の評価が高いよ。")
         
                 st.markdown("### 本線 3連単")
                 main_data = pd.DataFrame([
