@@ -2822,6 +2822,35 @@ def main():
                 upset_only = len(set(upset_combo_counts) - set(main_combo_counts))
                 st.caption(f"本線だけの買い目は{main_only}点、穴候補だけの買い目は{upset_only}点だよ。登場回数は買い目リスト内の重複数で、的中確率ではないよ。")
 
+                # 1着艇ごとの参考評価合計を本線・穴候補で比較
+                st.markdown("#### 1着艇ごとの参考評価合計")
+                main_first_eval = {}
+                upset_first_eval = {}
+                for combo, score in main_combos:
+                    if len(combo) == 3:
+                        boat = int(combo[0])
+                        main_first_eval[boat] = main_first_eval.get(boat, 0.0) + float(score)
+                for combo, score in upset_combos:
+                    if len(combo) == 3:
+                        boat = int(combo[0])
+                        upset_first_eval[boat] = upset_first_eval.get(boat, 0.0) + float(score)
+                first_eval_rows = []
+                for boat in range(1, 7):
+                    m_eval = main_first_eval.get(boat, 0.0)
+                    u_eval = upset_first_eval.get(boat, 0.0)
+                    if m_eval > 0 or u_eval > 0:
+                        first_eval_rows.append({
+                            "1着艇": f"{boat}号艇",
+                            "本線の参考評価合計": round(m_eval, 2),
+                            "穴候補の参考評価合計": round(u_eval, 2),
+                            "評価が高い側": "本線" if m_eval > u_eval else ("穴候補" if u_eval > m_eval else "同じ"),
+                        })
+                if first_eval_rows:
+                    st.dataframe(pd.DataFrame(first_eval_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("1着艇ごとの参考評価を集計できる買い目がないよ。")
+                st.caption("参考評価の合計は買い目内の相対的な評価値で、実際の的中確率や払戻期待値ではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
