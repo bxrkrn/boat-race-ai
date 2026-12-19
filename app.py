@@ -911,6 +911,39 @@ def main():
                     "公式展示情報を確認して、更新後にもう一度予想してね。"
                 )
 
+            st.markdown("### 展示タイム・スタート比較")
+            exhibition_compare = race_df[
+                ["枠番", "選手名", "展示タイム", "展示ST", "平均ST"]
+            ].copy()
+            exhibition_compare["展示タイム順位"] = exhibition_compare["展示タイム"].rank(
+                ascending=True, method="min"
+            )
+            exhibition_compare["展示ST順位"] = exhibition_compare["展示ST"].rank(
+                ascending=True, method="min"
+            )
+            exhibition_compare["平均STとの差"] = (
+                exhibition_compare["展示ST"] - exhibition_compare["平均ST"]
+            )
+            exhibition_compare = exhibition_compare.rename(columns={
+                "展示タイム": "展示タイム(秒)",
+                "展示ST": "展示ST(秒)",
+                "平均ST": "選手平均ST(秒)",
+            })
+            exhibition_compare = exhibition_compare.sort_values(
+                ["展示タイム順位", "展示ST順位", "枠番"],
+                na_position="last",
+            )
+            st.dataframe(
+                exhibition_compare.round(3),
+                use_container_width=True,
+                hide_index=True,
+            )
+            st.caption(
+                "展示タイム・展示STは数値が小さいほど速いよ。順位は今回の6艇内での比較。"
+                "平均STとの差がマイナスなら、今回の展示STは選手の平均より早い数値だよ。"
+                "展示STは本番のスタートを保証するものではないよ。"
+            )
+
             changes = race_df[race_df["枠番"] != race_df["進入コース"]]
             if not changes.empty:
                 st.warning("前付け・進入変化あり：枠番ではなく、表示された進入コースを予想評価に使用するよ。")
