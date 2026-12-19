@@ -474,6 +474,45 @@ def main():
         return grouped.reset_index().round(2)
 
 
+    def season_name(month):
+        if month in (3, 4, 5):
+            return "春"
+        if month in (6, 7, 8):
+            return "夏"
+        if month in (9, 10, 11):
+            return "秋"
+        return "冬"
+
+
+    def make_season_technique_stats(history):
+        """会場・コース・季節ごとの1着決まり手割合を集計。"""
+        if history.empty:
+            return pd.DataFrame()
+        winners = history[history["着順"] == 1].copy()
+        if winners.empty:
+            return pd.DataFrame()
+        dates = pd.to_datetime(winners["日付"], errors="coerce")
+        winners["季節"] = dates.dt.month.apply(
+            lambda month: season_name(int(month)) if pd.notna(month) else "不明"
+        )
+        winners["攻め分類"] = winners["決まり手"].map(
+            lambda value: "逃げ" if value == "逃げ" else (
+                "差し" if value == "差し" else (
+                    "まくり系" if value in ("まくり", "まくり差し") else "その他"
+                )
+            )
+        )
+        grouped = winners.groupby(
+            ["レース場", "本番コース", "季節", "攻め分類"]
+        ).size().unstack(fill_value=0)
+        grouped["季節内1着数"] = grouped.sum(axis=1)
+        for label in ["逃げ", "差し", "まくり系"]:
+            if label not in grouped.columns:
+                grouped[label] = 0
+            grouped[f"{label}率(%)"] = grouped[label] / grouped["季節内1着数"] * 100
+        return grouped.reset_index().round(2)
+
+
     @st.cache_resource(show_spinner=False)
     def train_model(history):
         if HistGradientBoostingClassifier is None:
@@ -782,6 +821,41 @@ def main():
                             condition_note = "比較用の会場基準データ不足"
                     else:
                         condition_note = f"条件内1着{condition_count}件のため補正なし"
+
+            # 季節ごとの会場・コース別決まり手傾向。8件未満なら予想に反映しない。
+            current_season = season_name(TODAY.month)
+            season_factor = 1.0
+            season_count = 0
+            if course in (1, 2, 3, 4) and not season_technique_stats.empty:
+                season_rows = season_technique_stats[
+                    (season_technique_stats["レース場"] == racer["レース場"])
+                    & (season_technique_stats["本番コース"] == course)
+                    & (season_technique_stats["季節"] == current_season)
+                ]
+                if not season_rows.empty:
+                    season_item = season_rows.iloc[0]
+                    season_count = int(num(season_item.get("季節内1着数"), 0))
+                    if season_count >= 8:
+                        season_label, season_rate_column = {
+                            1: ("逃げ", "逃げ率(%)"),
+                            2: ("差し", "差し率(%)"),
+                            3: ("まくり系", "まくり系率(%)"),
+                            4: ("まくり系", "まくり系率(%)"),
+                        }[course]
+                        seasonal_rate = num(season_item.get(season_rate_column), np.nan)
+                        overall_rows = venue_technique_stats[
+                            (venue_technique_stats["レース場"] == racer["レース場"])
+                            & (venue_technique_stats["本番コース"] == course)
+                        ] if not venue_technique_stats.empty else pd.DataFrame()
+                        overall_rate = (
+                            num(overall_rows.iloc[0].get(season_rate_column), np.nan)
+                            if not overall_rows.empty else np.nan
+                        )
+                        if pd.notna(seasonal_rate) and pd.notna(overall_rate):
+                            season_factor = max(
+                                0.99, min(1.01, 1 + (seasonal_rate - overall_rate) / 100 * 0.02)
+                            )
+                            p1 *= season_factor
 
             # 風速・波高による水面条件の補正。
             # 会場ごとの風向とコースの対応は未検証なので、風向だけで有利不利は決めない。
@@ -1138,6 +1212,7 @@ def main():
         technique_stats = make_technique_stats(history_df)
         venue_technique_stats = make_venue_technique_stats(history_df)
         condition_technique_stats = make_condition_technique_stats(history_df)
+        season_technique_stats = make_season_technique_stats(history_df)
     except Exception as error:
         st.error(f"データ集計でエラーが発生したよ：{type(error).__name__}: {error}")
         player_stats = pd.DataFrame()
@@ -1148,6 +1223,7 @@ def main():
         technique_stats = pd.DataFrame()
         venue_technique_stats = pd.DataFrame()
         condition_technique_stats = pd.DataFrame()
+        season_technique_stats = pd.DataFrame()
 
     # 起動時の長時間停止を避けるため、初回表示では機械学習を実行せず、
     # 取得した選手・コース・モーター・展示データによる基本スコアで予想する。
@@ -1938,6 +2014,23 @@ def main():
             st.caption(
                 "風速は弱風0〜3m・中風4〜6m・強風7m以上、波高は0〜2cm・3〜5cm・6cm以上に分類。"
                 "予想補正は条件内1着が8件以上あり、会場全体の同コース傾向と比較できる場合だけ最大約1.5%。"
+            )
+
+        st.divider()
+        st.subheader("季節別・会場コースの決まり手傾向")
+        if season_technique_stats.empty:
+            st.info("季節別に集計できる過去データがまだないよ。")
+        else:
+            st.dataframe(
+                season_technique_stats.sort_values(
+                    ["レース場", "本番コース", "季節"]
+                ),
+                use_container_width=True, hide_index=True
+            )
+            st.caption(
+                "春（3〜5月）・夏（6〜8月）・秋（9〜11月）・冬（12〜2月）に分類。"
+                "現在の季節・会場・コースで1着データが8件以上ある場合だけ、"
+                "会場全体の同コース傾向と比較して予想に最大約1%反映するよ。"
             )
 
         st.divider()
