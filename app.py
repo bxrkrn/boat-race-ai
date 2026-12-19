@@ -1071,7 +1071,12 @@ def main():
 
                 st.markdown("### 各艇の評価ポイント")
                 detail_rows = []
-                for _, item in ranking.iterrows():
+                role_rank_columns = {
+                    "1着評価順位": ranking["1着評価"].rank(ascending=False, method="min").astype(int),
+                    "2着評価順位": ranking["2着評価"].rank(ascending=False, method="min").astype(int),
+                    "3着評価順位": ranking["3着評価"].rank(ascending=False, method="min").astype(int),
+                }
+                for row_index, item in ranking.iterrows():
                     role_scores = {
                         "1着向き": num(item.get("1着評価"), 0),
                         "2着向き": num(item.get("2着評価"), 0),
@@ -1122,12 +1127,20 @@ def main():
                     elif num(item.get("過去同コース出走数"), 0) == 0:
                         concerns.append("同コース実績データなし")
 
+                    position_ranks = {
+                        label: int(rank_series.loc[row_index])
+                        for label, rank_series in role_rank_columns.items()
+                    }
                     detail_rows.append({
                         "艇番": f"{int(item['枠番'])}号艇",
                         "選手名": item["選手名"],
+                        "進入コース": f"{int(item['進入コース'])}コース",
                         "着順の傾向": best_role,
-                        "強み": "・".join(strengths) if strengths else "目立つ強みなし",
-                        "不安材料": "・".join(concerns) if concerns else "比較項目に大きな弱点なし",
+                        "1着評価順位": f"{position_ranks['1着評価順位']}位",
+                        "2着評価順位": f"{position_ranks['2着評価順位']}位",
+                        "3着評価順位": f"{position_ranks['3着評価順位']}位",
+                        "評価が上がる材料": "・".join(strengths) if strengths else "目立つ材料なし",
+                        "注意したい材料": "・".join(concerns) if concerns else "比較項目に大きな弱点なし",
                     })
                 st.dataframe(
                     pd.DataFrame(detail_rows),
@@ -1135,8 +1148,9 @@ def main():
                     hide_index=True,
                 )
                 st.caption(
-                    "強み・不安材料は今回の6艇内で中央値と比べた簡易表示だよ。"
-                    "着順の傾向は1〜3着評価のうち最も高い項目を示すもので、実際の着順確率ではないよ。"
+                    "1着・2着・3着評価順位は今回の6艇内での比較だよ。順位が小さいほど、その着順の評価が高いよ。"
+                    "評価が上がる材料・注意したい材料は展示、モーター、選手成績、同コース実績を6艇内で比較した目安で、"
+                    "実際の着順確率や展開を保証するものではないよ。"
                 )
 
                 st.markdown("### 進入変更・前付けの影響チェック")
