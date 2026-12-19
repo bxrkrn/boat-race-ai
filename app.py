@@ -416,7 +416,7 @@ def main():
         return float(score if high else 100 - score)
 
 
-    def predict_race(race_df, player_stats, venue_course_stats, model):
+    def predict_race(race_df, player_stats, venue_course_stats, venue_stats, model):
         race = race_df.copy().sort_values("枠番").reset_index(drop=True)
         X = race.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan)
         model_probs = None
@@ -456,6 +456,28 @@ def main():
                 p2 = min(0.9, max(0.02, 0.15 + p1 * 0.55))
                 p3 = min(0.9, max(0.02, 0.22 + p1 * 0.35))
 
+            # 会場ごとの逃げ率・逃がし率を予想へ反映（対象数が少ない場合は使わない）
+            venue_escape_rate = np.nan
+            venue_let_escape_rate = np.nan
+            if not venue_stats.empty:
+                venue_row = venue_stats[venue_stats["レース場"] == racer["レース場"]]
+                if not venue_row.empty:
+                    venue_item = venue_row.iloc[0]
+                    if num(venue_item.get("対象レース数"), 0) >= 20:
+                        venue_escape_rate = num(venue_item.get("1コース逃げ率(%)"))
+                    if num(venue_item.get("2コース逃がし対象数"), 0) >= 20:
+                        venue_let_escape_rate = num(venue_item.get("2コース逃がし率(%)"))
+
+            # 逃げ率が高い会場では1コースを少し加点
+            if course == 1 and pd.notna(venue_escape_rate):
+                factor = 1 + (venue_escape_rate - 50) * 0.0025
+                p1 *= max(0.92, min(1.08, factor))
+
+            # 逃がし率が高い会場では2コースの1着評価を少し抑える
+            if course == 2 and pd.notna(venue_let_escape_rate):
+                factor = 1 + (50 - venue_let_escape_rate) * 0.0025
+                p1 *= max(0.92, min(1.08, factor))
+
             # 会場・選手の同コース実績を少しだけ反映
             if not venue_course_stats.empty:
                 vc = venue_course_stats[
@@ -486,6 +508,8 @@ def main():
                 "過去同コース3連対率(%)": num(hist["3連対率(%)"]) if hist is not None else np.nan,
                 "過去同コース平均ST": num(hist["平均ST"]) if hist is not None else np.nan,
                 "過去同コース平均ST順位": num(hist["平均ST順位"]) if hist is not None else np.nan,
+                "会場1コース逃げ率(%)": venue_escape_rate,
+                "会場2コース逃がし率(%)": venue_let_escape_rate,
                 "F回数": racer["F回数"], "L回数": racer["L回数"],
                 "チルト": racer["チルト"], "交換部品": racer["交換部品"],
             })
@@ -636,7 +660,7 @@ def main():
         
             if st.button("このレースを予想する", type="primary", use_container_width=True):
                 ranking, main, upset, all_combos = predict_race(
-                    race_df, player_stats, venue_course_stats, model
+                    race_df, player_stats, venue_course_stats, venue_stats, model
                 )
                 st.session_state["last_ranking"] = ranking
                 st.session_state["last_main"] = main
