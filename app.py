@@ -2826,24 +2826,34 @@ def main():
                 st.markdown("#### 1着艇ごとの参考評価合計")
                 main_first_eval = {}
                 upset_first_eval = {}
+                main_first_count = {}
+                upset_first_count = {}
                 for combo, score in main_combos:
                     if len(combo) == 3:
                         boat = int(combo[0])
                         main_first_eval[boat] = main_first_eval.get(boat, 0.0) + float(score)
+                        main_first_count[boat] = main_first_count.get(boat, 0) + 1
                 for combo, score in upset_combos:
                     if len(combo) == 3:
                         boat = int(combo[0])
                         upset_first_eval[boat] = upset_first_eval.get(boat, 0.0) + float(score)
+                        upset_first_count[boat] = upset_first_count.get(boat, 0) + 1
                 first_eval_rows = []
                 for boat in range(1, 7):
                     m_eval = main_first_eval.get(boat, 0.0)
                     u_eval = upset_first_eval.get(boat, 0.0)
+                    m_count = main_first_count.get(boat, 0)
+                    u_count = upset_first_count.get(boat, 0)
                     if m_eval > 0 or u_eval > 0:
                         first_eval_rows.append({
                             "1着艇": f"{boat}号艇",
-                            "本線の参考評価合計": round(m_eval, 2),
-                            "穴候補の参考評価合計": round(u_eval, 2),
-                            "評価が高い側": "本線" if m_eval > u_eval else ("穴候補" if u_eval > m_eval else "同じ"),
+                            "本線の買い目数": m_count,
+                            "本線の評価合計": round(m_eval, 2),
+                            "本線の1点平均": round(m_eval / m_count, 2) if m_count else 0.0,
+                            "穴候補の買い目数": u_count,
+                            "穴候補の評価合計": round(u_eval, 2),
+                            "穴候補の1点平均": round(u_eval / u_count, 2) if u_count else 0.0,
+                            "評価合計が高い側": "本線" if m_eval > u_eval else ("穴候補" if u_eval > m_eval else "同じ"),
                         })
                 if first_eval_rows:
                     st.dataframe(pd.DataFrame(first_eval_rows), use_container_width=True, hide_index=True)
