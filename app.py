@@ -2662,6 +2662,22 @@ def main():
                     st.caption("比較できる買い目がまだないよ。")
                 st.caption("本線・穴候補それぞれの買い目内で、1着軸として何点使われたかの比較だよ。割合は的中確率や実際の勝率ではないよ。")
 
+                # 本線・穴候補それぞれで、各艇が1〜3着に何回登場するか比較
+                st.markdown("#### 本線・穴候補の艇別着順登場回数")
+                position_rows = []
+                for boat_no in range(1, 7):
+                    row = {"艇番": f"{boat_no}号艇"}
+                    for label, combos in [("本線", main_combos), ("穴候補", upset_combos)]:
+                        for pos, pos_label in enumerate(["1着", "2着", "3着"]):
+                            count = sum(1 for combo, _ in combos if len(combo) == 3 and int(combo[pos]) == boat_no)
+                            row[f"{label}{pos_label}"] = count
+                    position_rows.append(row)
+                if main_combos or upset_combos:
+                    st.dataframe(pd.DataFrame(position_rows), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("比較できる買い目がまだないよ。")
+                st.caption("各艇が買い目の中で何着候補として使われているかを数えたものだよ。登場回数は実際の着順確率を示すものではないよ。")
+
                 st.markdown("#### 穴候補買い目の評価集中度")
                 if not upset_data.empty:
                     upset_values = upset_data["参考評価(%)"].astype(float).tolist()
