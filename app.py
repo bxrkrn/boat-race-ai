@@ -259,52 +259,53 @@ def main():
     def make_player_stats(history):
         if history.empty:
             return pd.DataFrame()
-        group = history.groupby(["登録番号", "選手名", "本番コース"], dropna=False)
-        stats = group.agg(**{
-            "出走数": ("着順", "count"),
-            "1着数": ("着順", lambda x: int((x == 1).sum())),
-            "2着数": ("着順", lambda x: int((x == 2).sum())),
-            "3着数": ("着順", lambda x: int((x == 3).sum())),
-            "平均ST": ("ST", "mean"),
-            "平均ST順位": ("ST順位", "mean"),
-            "F回数": ("ST", lambda x: int((x < 0).sum())),
-        }).reset_index()
+        data = history.copy()
+        data["1着数"] = (data["着順"] == 1).astype(int)
+        data["2着数"] = (data["着順"] == 2).astype(int)
+        data["3着数"] = (data["着順"] == 3).astype(int)
+        data["F回数"] = (data["ST"] < 0).astype(int)
+        stats = data.groupby(
+            ["登録番号", "選手名", "本番コース"], dropna=False, sort=False
+        ).agg(
+            出走数=("着順", "count"),
+            **{
+                "1着数": ("1着数", "sum"),
+                "2着数": ("2着数", "sum"),
+                "3着数": ("3着数", "sum"),
+                "平均ST": ("ST", "mean"),
+                "平均ST順位": ("ST順位", "mean"),
+                "F回数": ("F回数", "sum"),
+            }
+        ).reset_index()
         stats["1着率(%)"] = stats["1着数"] / stats["出走数"] * 100
         stats["2連対率(%)"] = (stats["1着数"] + stats["2着数"]) / stats["出走数"] * 100
         stats["3連対率(%)"] = (stats["1着数"] + stats["2着数"] + stats["3着数"]) / stats["出走数"] * 100
-        wins = history[history["着順"] == 1].groupby(
-            ["登録番号", "選手名", "本番コース", "決まり手"]
-        ).size().unstack(fill_value=0)
-        wins = wins.add_prefix("決まり手_").reset_index()
-        stats = stats.merge(wins, on=["登録番号", "選手名", "本番コース"], how="left")
+        winners = data[data["着順"] == 1]
+        if not winners.empty:
+            wins = winners.groupby(
+                ["登録番号", "選手名", "本番コース", "決まり手"], sort=False
+            ).size().unstack(fill_value=0)
+            wins = wins.add_prefix("決まり手_").reset_index()
+            stats = stats.merge(wins, on=["登録番号", "選手名", "本番コース"], how="left")
         return stats.round(2)
-
 
     def make_race_table(history):
         if history.empty:
             return pd.DataFrame()
-        rows = []
-        for race_id, group in history.groupby("レースID"):
-            ordered = group.sort_values(["着順", "枠番"])
-            first = ordered[ordered["着順"] == 1]
-            second = ordered[ordered["着順"] == 2]
-            third = ordered[ordered["着順"] == 3]
-            if group.empty:
-                continue
-            row = {
-                "レースID": race_id,
-                "レース場": group.iloc[0]["レース場"],
-                "場番号": group.iloc[0]["場番号"],
-                "日付": group.iloc[0]["日付"],
-                "1着コース": integer(first.iloc[0]["本番コース"]) if not first.empty else None,
-                "2着コース": integer(second.iloc[0]["本番コース"]) if not second.empty else None,
-                "3着コース": integer(third.iloc[0]["本番コース"]) if not third.empty else None,
-                "2コース出走": bool((group["本番コース"] == 2).any()),
-                "1コース出走": bool((group["本番コース"] == 1).any()),
-            }
-            rows.append(row)
-        return pd.DataFrame(rows)
-
+        # 1レースずつPythonで回さず、pandasでまとめて集計する
+        base = history.sort_values(["レースID", "着順", "枠番"]).drop_duplicates("レースID")
+        races = base[["レースID", "レース場", "場番号", "日付"]].copy()
+        for place, label in [(1, "1着コース"), (2, "2着コース"), (3, "3着コース")]:
+            part = history[history["着順"] == place][["レースID", "本番コース"]]
+            part = part.drop_duplicates("レースID").rename(columns={"本番コース": label})
+            races = races.merge(part, on="レースID", how="left")
+        lane_flags = history.assign(
+            _lane2=history["本番コース"] == 2,
+            _lane1=history["本番コース"] == 1
+        ).groupby("レースID", sort=False).agg(
+            **{"2コース出走": ("_lane2", "any"), "1コース出走": ("_lane1", "any")}
+        ).reset_index()
+        return races.merge(lane_flags, on="レースID", how="left")
 
     def make_venue_stats(history):
         races = make_race_table(history)
