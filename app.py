@@ -2131,6 +2131,50 @@ def main():
                         "人気やオッズを使った穴予想ではなく、今回の6艇内の評価差から拾った3着候補だよ。"
                     )
 
+                # 着順ごとの1位・2位評価差から、軸の絞りやすさを確認する
+                st.markdown("#### 着順ごとの競り合い度")
+                position_gap_rows = []
+                for score_column, position_label in [
+                    ("1着評価", "1着"),
+                    ("2着評価", "2着"),
+                    ("3着評価", "3着"),
+                ]:
+                    ordered = ranking.sort_values(score_column, ascending=False).head(2)
+                    if len(ordered) < 2:
+                        continue
+                    first_candidate = ordered.iloc[0]
+                    second_candidate = ordered.iloc[1]
+                    top_value = num(first_candidate.get(score_column), 0)
+                    second_value = num(second_candidate.get(score_column), 0)
+                    gap_rate = (
+                        (top_value - second_value) / abs(top_value) * 100
+                        if abs(top_value) > 0.000001 else 0.0
+                    )
+                    if gap_rate < 5:
+                        contest_label = "大接戦"
+                    elif gap_rate < 12:
+                        contest_label = "やや接戦"
+                    else:
+                        contest_label = "先頭候補に差あり"
+                    position_gap_rows.append({
+                        "着順": position_label,
+                        "評価1位": f"{int(first_candidate['枠番'])}号艇 {first_candidate['選手名']}",
+                        "評価2位": f"{int(second_candidate['枠番'])}号艇 {second_candidate['選手名']}",
+                        "評価差": round(top_value - second_value, 2),
+                        "1位基準の差(%)": round(gap_rate, 1),
+                        "競り合い度": contest_label,
+                    })
+                if position_gap_rows:
+                    st.dataframe(
+                        pd.DataFrame(position_gap_rows),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                    st.caption(
+                        "各着順評価の上位2艇を比較した目安だよ。差が小さいほど候補を1艇に絞りにくいよ。"
+                        "実際の着順確率やオッズ差を表すものではないよ。"
+                    )
+
                 st.markdown("### 選手ごとの得意な展開・勝ち方")
                 style_columns = [
                     "枠番", "進入コース", "選手名", "得意な展開",
