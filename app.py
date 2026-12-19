@@ -1915,8 +1915,18 @@ def main():
                             score_errors.append("総合評価が1着55%・2着30%・3着15%の計算式と一致しない")
                     if "順位" in ranking.columns:
                         ranks = pd.to_numeric(ranking["順位"], errors="coerce")
-                        if ranks.isna().any() or sorted(ranks.astype(int).tolist()) != [1, 2, 3, 4, 5, 6]:
+                        rank_values = ranks.to_numpy(dtype=float)
+                        if (
+                            ranks.isna().any()
+                            or not np.isfinite(rank_values).all()
+                            or not np.equal(rank_values, np.floor(rank_values)).all()
+                            or sorted(rank_values.astype(int).tolist()) != [1, 2, 3, 4, 5, 6]
+                        ):
                             score_errors.append("総合順位が1〜6位で正しく付いていない")
+                        elif "評価スコア" in ranking.columns:
+                            expected_ranks = ranking["評価スコア"].rank(method="first", ascending=False).astype(int)
+                            if not np.array_equal(rank_values.astype(int), expected_ranks.to_numpy(dtype=int)):
+                                score_errors.append("総合順位と評価スコアの高い順が一致していない")
 
                 if score_errors:
                     st.error("選手評価データに確認が必要な項目があるよ。")
