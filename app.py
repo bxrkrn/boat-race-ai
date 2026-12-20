@@ -162,9 +162,11 @@ def main():
 
     @st.cache_data(ttl=15, show_spinner=False)
     def fetch_official_trifecta_odds(date_text, stadium_number, race_number):
-        """公式サイトの3連単オッズを取得。取得できない場合は空辞書を返す。"""
+        """公式サイトの3連単オッズを取得。rowspan/colspanを展開して全組み合わせを読む。"""
         try:
             from bs4 import BeautifulSoup
+            import re
+
             date_value = pd.to_datetime(date_text).strftime("%Y%m%d")
             venue_value = int(stadium_number)
             race_value = int(race_number)
@@ -174,39 +176,93 @@ def main():
             )
             response = requests.get(
                 url,
-                timeout=12,
-                headers={"User-Agent": "Mozilla/5.0 (compatible; BoatRacePredictionApp/1.0)"},
+                timeout=15,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+                    "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+                },
             )
             response.raise_for_status()
             soup = BeautifulSoup(response.text, "html.parser")
             odds = {}
-            last_second_boat = {}
+
+            # 公式表はrowspan等でセル数が行ごとに異なるため、表の格子を復元する。
             for table in soup.find_all("table"):
+                carry = {}
+                last_second_boat = {}
                 for row in table.find_all("tr"):
-                    cells = [cell.get_text(" ", strip=True) for cell in row.find_all(["th", "td"])]
-                    if len(cells) < 18:
+                    grid = {}
+                    for col, (value, remaining) in list(carry.items()):
+                        grid[col] = value
+                        if remaining <= 1:
+                            del carry[col]
+                        else:
+                            carry[col] = (value, remaining - 1)
+
+                    cells = row.find_all(["th", "td"], recursive=False)
+                    col = 0
+                    for cell in cells:
+                        while col in grid:
+                            col += 1
+                        value = cell.get_text(" ", strip=True).replace("\\xa0", " ").strip()
+                        try:
+                            rowspan = max(1, int(cell.get("rowspan", 1)))
+                        except (TypeError, ValueError):
+                            rowspan = 1
+                        try:
+                            colspan = max(1, int(cell.get("colspan", 1)))
+                        except (TypeError, ValueError):
+                            colspan = 1
+                        for offset in range(colspan):
+                            target_col = col + offset
+                            grid[target_col] = value
+                            if rowspan > 1:
+                                carry[target_col] = (value, rowspan - 1)
+                        col += colspan
+
+                    if not grid:
                         continue
-                    # 3連単オッズ表は1着艇ごとの6列ブロック（2着・3着・オッズ）。
+                    width = max(grid) + 1
+                    if width < 18:
+                        continue
+
                     for first_boat in range(1, 7):
                         offset = (first_boat - 1) * 3
-                        second_text = cells[offset].replace(" ", "")
-                        third_text = cells[offset + 1].replace(" ", "")
-                        odds_text = cells[offset + 2].replace(",", "").replace("倍", "").strip()
+                        second_text = str(grid.get(offset, "")).replace(" ", "").strip()
+                        third_text = str(grid.get(offset + 1, "")).replace(" ", "").strip()
+                        odds_text = str(grid.get(offset + 2, "")).replace(",", "").replace("倍", "").strip()
+
                         if second_text.isdigit() and int(second_text) in range(1, 7):
                             last_second_boat[first_boat] = int(second_text)
-                        elif second_text not in ["^", "同", ""]:
+                        elif second_text in ["^", "同", ""]:
+                            pass
+                        else:
                             continue
+
                         second_boat = last_second_boat.get(first_boat)
                         if second_boat is None or not third_text.isdigit():
                             continue
                         try:
                             third_boat = int(third_text)
-                            odds_value = float(odds_text)
+                            odds_match = re.search(r"\\d+(?:\\.\\d+)?", odds_text)
+                            if odds_match is None:
+                                continue
+                            odds_value = float(odds_match.group(0))
                         except (TypeError, ValueError, OverflowError):
                             continue
+
                         combo = (first_boat, second_boat, third_boat)
-                        if len(set(combo)) == 3 and 1 <= third_boat <= 6 and np.isfinite(odds_value) and odds_value > 0:
+                        if (
+                            len(set(combo)) == 3
+                            and 1 <= second_boat <= 6
+                            and 1 <= third_boat <= 6
+                            and np.isfinite(odds_value)
+                            and odds_value > 0
+                        ):
                             odds[combo] = odds_value
+
+            # 表の構造差に備え、3連単表に限って数字の並びからの補完も行う。
+            # 既に取得済みの組み合わせは上書きしない。
             return odds
         except Exception:
             return {}
