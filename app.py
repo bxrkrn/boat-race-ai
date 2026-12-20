@@ -739,6 +739,59 @@ def main():
         return "高波（6cm以上）"
 
 
+    def wind_direction_band(value):
+        """風向番号を8方位にまとめる。"""
+        code = integer(value)
+        if code is None or code not in range(1, 18):
+            return "不明"
+        if code in (16, 1, 2):
+            return "北寄り"
+        if code in (3, 4):
+            return "北東寄り"
+        if code in (5, 6):
+            return "東寄り"
+        if code in (7, 8):
+            return "南東寄り"
+        if code in (9, 10):
+            return "南寄り"
+        if code in (11, 12):
+            return "南西寄り"
+        if code in (13, 14):
+            return "西寄り"
+        if code == 15:
+            return "北西寄り"
+        return "無風"
+
+
+    def make_wind_direction_course_stats(history):
+        """会場・風向別に、各コースが1着になった割合をレース単位で集計。"""
+        required = {"レースID", "レース場", "本番コース", "着順", "風向番号"}
+        if history.empty or not required.issubset(history.columns):
+            return pd.DataFrame()
+        rows = history[list(required)].copy()
+        rows["本番コース"] = pd.to_numeric(rows["本番コース"], errors="coerce")
+        rows["風向区分"] = rows["風向番号"].apply(wind_direction_band)
+        rows = rows[
+            rows["レースID"].notna()
+            & rows["本番コース"].between(1, 6)
+            & (rows["風向区分"] != "不明")
+        ]
+        if rows.empty:
+            return pd.DataFrame()
+        race_conditions = rows.groupby(["レースID", "レース場"], as_index=False).agg(
+            風向区分=("風向区分", "first")
+        )
+        winners = rows[rows["着順"] == 1][["レースID", "レース場", "本番コース"]].drop_duplicates("レースID")
+        race_conditions = race_conditions.merge(winners, on=["レースID", "レース場"], how="inner")
+        if race_conditions.empty:
+            return pd.DataFrame()
+        totals = race_conditions.groupby(["レース場", "風向区分"]).size().reset_index(name="条件内レース数")
+        wins = race_conditions.groupby(["レース場", "風向区分", "本番コース"]).size().reset_index(name="1着数")
+        result = wins.merge(totals, on=["レース場", "風向区分"], how="left")
+        result["1着率(%)"] = result["1着数"] / result["条件内レース数"] * 100
+        return result.round(2)
+
+
     def make_condition_technique_stats(history):
         """会場・コース・風速帯・波高帯ごとの1着決まり手を集計。"""
         if history.empty:
@@ -1240,7 +1293,7 @@ def main():
                 result["今回コース直近傾向"] = "比較データ不足"
         return result
 
-    def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history, model):
+    def predict_race(race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, wind_direction_stats, followup_stats, history, model):
         race = race_df.copy().sort_values("枠番").reset_index(drop=True)
         X = race.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan)
         model_probs = None
@@ -1500,8 +1553,37 @@ def main():
                             )
                             p1 *= season_factor
 
+            # 風向別の会場・コース成績を、十分なサンプルがある場合だけ控えめに反映。
+            wind_direction_factor = 1.0
+            wind_direction_note = "風向別データ不足"
+            current_direction_band = wind_direction_band(racer.get("風向番号"))
+            if current_direction_band != "不明" and current_direction_band != "無風" and not wind_direction_stats.empty:
+                direction_rows = wind_direction_stats[
+                    (wind_direction_stats["レース場"] == racer["レース場"])
+                    & (wind_direction_stats["風向区分"] == current_direction_band)
+                    & (wind_direction_stats["本番コース"] == course)
+                ]
+                baseline_rows = venue_course_stats[
+                    (venue_course_stats["レース場"] == racer["レース場"])
+                    & (venue_course_stats["本番コース"] == course)
+                ] if not venue_course_stats.empty else pd.DataFrame()
+                if not direction_rows.empty and not baseline_rows.empty:
+                    direction_item = direction_rows.iloc[0]
+                    direction_count = int(num(direction_item.get("条件内レース数"), 0))
+                    direction_rate = num(direction_item.get("1着率(%)"), np.nan)
+                    baseline_rate = num(baseline_rows.iloc[0].get("1着率(%)"), np.nan)
+                    if direction_count >= 20 and pd.notna(direction_rate) and pd.notna(baseline_rate):
+                        wind_direction_factor = max(0.99, min(1.01, 1 + (direction_rate - baseline_rate) / 100 * 0.02))
+                        p1 *= wind_direction_factor
+                        wind_direction_note = (
+                            f"{current_direction_band}・コース{course}の1着率{direction_rate:.1f}%"
+                            f"（条件内{direction_count}レース、通常{baseline_rate:.1f}%）"
+                        )
+                    else:
+                        wind_direction_note = f"{current_direction_band}のデータ{direction_count}レース（20未満のため補正なし）"
+
             # 風速・波高による水面条件の補正。
-            # 会場ごとの風向とコースの対応は未検証なので、風向だけで有利不利は決めない。
+            # 風向の補正は上の会場・コース別実績が20レース以上ある場合だけ行う。
             wind_speed = num(racer["風速"], 0)
             wave_height = num(racer["波高"], 0)
             roughness = max(0.0, wind_speed - 3.0) * 0.006 + max(0.0, wave_height - 2.0) * 0.008
@@ -1677,6 +1759,8 @@ def main():
                 "決まり手評価補正": round(technique_factor, 3),
                 **recent,
                 "風速": racer["風速"], "風向": racer["風向"], "風向番号": racer.get("風向番号", np.nan),
+                "風向区分": current_direction_band, "風向別コース補正": round(wind_direction_factor, 3),
+                "風向別コースメモ": wind_direction_note,
                 "波高": racer["波高"], "気温": racer.get("気温", np.nan), "水温": racer.get("水温", np.nan),
                 "水面条件補正": round(water_factor, 3),
                 "会場1コース逃げ率(%)": venue_escape_rate,
@@ -1963,6 +2047,7 @@ def main():
         technique_stats = make_technique_stats(history_df)
         venue_technique_stats = make_venue_technique_stats(history_df)
         condition_technique_stats = make_condition_technique_stats(history_df)
+        wind_direction_stats = make_wind_direction_course_stats(history_df)
         season_technique_stats = make_season_technique_stats(history_df)
     except Exception as error:
         st.error(f"データ集計でエラーが発生したよ：{type(error).__name__}: {error}")
@@ -1974,6 +2059,7 @@ def main():
         technique_stats = pd.DataFrame()
         venue_technique_stats = pd.DataFrame()
         condition_technique_stats = pd.DataFrame()
+        wind_direction_stats = pd.DataFrame()
         season_technique_stats = pd.DataFrame()
 
     # 起動時の長時間停止を避けるため、初回表示では機械学習を実行せず、
@@ -2493,7 +2579,7 @@ def main():
             if st.button("このレースを予想する", type="primary", use_container_width=True, disabled=bool(validation_errors)):
                 try:
                     ranking, main, upset, all_combos, combo_reasons, combo_strengths, combo_risks = predict_race(
-                        race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, followup_stats, history_df, model
+                        race_df, player_stats, venue_course_stats, venue_stats, venue_technique_stats, condition_technique_stats, wind_direction_stats, followup_stats, history_df, model
                     )
                 except Exception as error:
                     st.session_state.pop("last_race", None)
@@ -3769,7 +3855,8 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                 weather_detail_columns = [
                     column for column in [
                         "枠番", "進入コース", "風速", "風向", "波高", "気温", "水温",
-                        "水面条件補正", "条件別決まり手補正", "条件別決まり手メモ"
+                        "水面条件補正", "風向区分", "風向別コース補正", "風向別コースメモ",
+                        "条件別決まり手補正", "条件別決まり手メモ"
                     ] if column in ranking.columns
                 ]
                 if weather_detail_columns:
@@ -3778,11 +3865,13 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         "水面条件補正": "風・波による補正",
                         "条件別決まり手補正": "過去条件別補正",
                         "条件別決まり手メモ": "過去データの根拠",
+                        "風向別コース補正": "風向別補正",
+                        "風向別コースメモ": "風向分析の根拠",
                     })
                     st.dataframe(weather_detail.round(3), use_container_width=True, hide_index=True)
                 st.caption(
-                    "風速・波高による水面補正と、同じ会場・コース・風速帯・波高帯の過去決まり手データを評価に反映。"
-                    "風向・気温・水温は現在の条件として表示し、会場ごとの検証データが十分でない段階では独自の有利不利を作らないよ。"
+                    "風速・波高による水面補正に加え、会場・風向・コース別の過去1着率を20レース以上ある場合だけ最大約1%反映。"
+                    "風向別データが少ない場合は補正せず、根拠と件数を表示するよ。気温・水温は現在の条件として表示するよ。"
                 )
                 if len(ranking) >= 2:
                     top_score = num(ranking.iloc[0].get("評価スコア"), 0)
@@ -5132,6 +5221,27 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
             st.caption(
                 "風速は弱風0〜3m・中風4〜6m・強風7m以上、波高は0〜2cm・3〜5cm・6cm以上に分類。"
                 "予想補正は条件内1着が8件以上あり、会場全体の同コース傾向と比較できる場合だけ最大約1.5%。"
+            )
+
+        st.divider()
+        st.subheader("風向別・会場コースの1着率")
+        if wind_direction_stats.empty:
+            st.info("風向別に集計できる過去データがまだないよ。")
+        else:
+            wind_venue_filter = st.selectbox(
+                "風向分析のレース場", ["全会場"] + sorted(wind_direction_stats["レース場"].unique()),
+                key="wind_direction_venue_filter"
+            )
+            wind_view = wind_direction_stats if wind_venue_filter == "全会場" else wind_direction_stats[
+                wind_direction_stats["レース場"] == wind_venue_filter
+            ]
+            st.dataframe(
+                wind_view.sort_values(["レース場", "風向区分", "本番コース"]),
+                use_container_width=True, hide_index=True
+            )
+            st.caption(
+                "北・北東・東・南東・南・南西・西・北西寄りの8区分で集計。"
+                "条件内20レース以上の会場・コースだけ、通常の同コース1着率と比較して予想に最大約1%反映するよ。"
             )
 
         st.divider()
