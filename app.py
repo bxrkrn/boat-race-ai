@@ -2473,11 +2473,12 @@ def main():
                 st.markdown("**現実的な大穴予想（公式オッズ100〜300倍）**")
                 odds_fetched_at = st.session_state.get("last_realistic_big_odds_fetched_at")
                 if odds_fetched_at is not None:
-                    odds_age_minutes = max(0, int((datetime.now() - odds_fetched_at).total_seconds() // 60))
-                    if odds_age_minutes >= 5:
-                        st.warning(f"公式オッズを取得してから約{odds_age_minutes}分経過しているよ。オッズは変動するので、最新の買い目を確認するには予想を再実行してね。")
+                    odds_age_seconds = max(0, int((datetime.now() - odds_fetched_at).total_seconds()))
+                    if odds_age_seconds >= 60:
+                        odds_age_minutes = odds_age_seconds // 60
+                        st.warning(f"公式オッズを取得してから約{odds_age_minutes}分経過しているよ。オッズは変動するので、更新ボタンを押して予想を作り直してね。")
                     else:
-                        st.caption(f"公式オッズ取得から約{odds_age_minutes}分。発売中は変動するため、投票直前に公式サイトでも確認してね。")
+                        st.caption(f"公式オッズ取得から約{odds_age_seconds}秒。発売中は変動するため、投票直前に公式サイトでも確認してね。")
                 odds_retrieved_count = int(st.session_state.get("last_realistic_big_odds_count", 0))
                 odds_coverage = min(100.0, odds_retrieved_count / 120 * 100)
                 st.caption(f"公式3連単オッズ取得状況：120通り中 {odds_retrieved_count}通り（{odds_coverage:.1f}%）")
