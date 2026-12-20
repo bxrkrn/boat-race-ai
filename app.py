@@ -244,7 +244,7 @@ def main():
                             continue
                         try:
                             third_boat = int(third_text)
-                            odds_match = re.search(r"\\d+(?:\\.\\d+)?", odds_text)
+                            odds_match = re.search(r"\d+(?:\.\d+)?", odds_text)
                             if odds_match is None:
                                 continue
                             odds_value = float(odds_match.group(0))
