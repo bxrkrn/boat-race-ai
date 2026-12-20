@@ -5450,6 +5450,34 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                 ]].sort_values("コース"),
                                 use_container_width=True, hide_index=True
                             )
+                            reliable_course_view = all_course_view[
+                                all_course_view["出走数"] >= 20
+                            ].copy()
+                            if len(reliable_course_view) >= 2:
+                                best_condition_course = reliable_course_view.sort_values(
+                                    "1着率(%)", ascending=False
+                                ).iloc[0]
+                                worst_condition_course = reliable_course_view.sort_values(
+                                    "1着率(%)", ascending=True
+                                ).iloc[0]
+                                st.write(
+                                    f"同条件で1着率が最も高いのは"
+                                    f"{int(best_condition_course['本番コース'])}コース "
+                                    f"({best_condition_course['1着率(%)']:.1f}%)。"
+                                )
+                                st.write(
+                                    f"最も低いのは{int(worst_condition_course['本番コース'])}コース "
+                                    f"({worst_condition_course['1着率(%)']:.1f}%)。"
+                                )
+                                st.caption(
+                                    "この比較は出走数20回以上のコースだけを対象にした参考順位。"
+                                    "選手・モーター・展示気配を含めた個別評価とは別だよ。"
+                                )
+                            else:
+                                st.info(
+                                    "出走数20回以上のコースが2つ未満のため、"
+                                    "有利・不利コースの順位づけは表示しないよ。"
+                                )
                             st.caption(
                                 "同じ条件の過去データを全コースで比較。出走数が少ないコースは信頼度が低いため、順位だけで判断しないでね。"
                             )
