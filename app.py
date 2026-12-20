@@ -88,7 +88,7 @@ def main():
         return TECHNIQUES.get(n, "不明")
 
 
-    @st.cache_data(ttl=600, show_spinner=False)
+    @st.cache_data(ttl=60, show_spinner=False)
     def get_json(url):
         # 通信が一時的に不安定な場合に備えて、最大2回まで再試行する。
         for attempt in range(2):
