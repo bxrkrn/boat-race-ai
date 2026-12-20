@@ -2478,6 +2478,14 @@ def main():
                         st.warning(f"公式オッズを取得してから約{odds_age_minutes}分経過しているよ。オッズは変動するので、最新の買い目を確認するには予想を再実行してね。")
                     else:
                         st.caption(f"公式オッズ取得から約{odds_age_minutes}分。発売中は変動するため、投票直前に公式サイトでも確認してね。")
+                odds_retrieved_count = int(st.session_state.get("last_realistic_big_odds_count", 0))
+                odds_coverage = min(100.0, odds_retrieved_count / 120 * 100)
+                st.caption(f"公式3連単オッズ取得状況：120通り中 {odds_retrieved_count}通り（{odds_coverage:.1f}%）")
+                if 0 < odds_retrieved_count < 120:
+                    st.warning("公式オッズを120通りすべて取得できていないよ。100〜300倍の候補が一部抜けている可能性があるため、更新ボタンを押してから予想を作り直してね。")
+                elif odds_retrieved_count == 0:
+                    st.info("公式オッズの取得件数が0通りだよ。現実的な大穴予想は表示できないため、通信状況や公式サイトを確認してね。")
+
                 realistic_candidate_count = int(st.session_state.get("last_realistic_big_candidate_count", 0))
                 realistic_selected_count = len(summary_realistic_big) if summary_realistic_big else 0
                 st.caption(f"公式オッズ100〜300倍の条件に合った候補：{realistic_candidate_count}通り／選出：{realistic_selected_count}点（最大5点）")
