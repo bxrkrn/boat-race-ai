@@ -113,17 +113,34 @@ def main():
 
 
     def temperature_value(value, source_value=None):
-        """気温・水温を数値化。数値項目が空なら公式取得元の文字列も確認する。"""
+        """気温・水温の数値欄または元文字列から温度を取り出す。"""
         parsed = num(value)
         if pd.notna(parsed):
             return parsed
         if source_value is None:
             return np.nan
-        source_text = str(source_value).strip().replace("℃", "").replace("度", "").replace(",", "")
-        try:
-            return float(source_text)
-        except (TypeError, ValueError):
-            return np.nan
+        match = re.search(r"-?\\d+(?:\\.\\d+)?", str(source_value).replace(",", ""))
+        return float(match.group(0)) if match else np.nan
+
+
+    def wind_direction_data(preview):
+        """風向の数値欄・元文字列のどちらからも表示用情報を作る。"""
+        raw_number = preview.get("wind_direction_number")
+        source = preview.get("wind_direction_number_source")
+        number = integer(raw_number)
+        if number is None and source is not None:
+            source_text = str(source).strip()
+            reverse_directions = {label: code for code, label in WIND_DIRECTIONS.items()}
+            number = reverse_directions.get(source_text)
+            if number is None:
+                for label, code in reverse_directions.items():
+                    if label in source_text:
+                        number = code
+                        break
+        direction = wind_name(number) if number is not None else (
+            str(source).strip() if source is not None and str(source).strip() else "不明"
+        )
+        return number, direction
 
 
     def common_racer_fields(racer, preview_racer, race, preview):
@@ -161,8 +178,8 @@ def main():
             "交換部品": "、".join(part_names) if part_names else "なし",
             "交換部品数": len(parts),
             "風速": num(preview.get("wind_speed")),
-            "風向番号": num(preview.get("wind_direction_number")),
-            "風向": wind_name(preview.get("wind_direction_number")),
+            "風向番号": wind_direction_data(preview)[0],
+            "風向": wind_direction_data(preview)[1],
             "波高": num(preview.get("wave_height")),
             "天候": weather_name(preview.get("weather_number")),
             "気温": temperature_value(preview.get("air_temperature"), preview.get("air_temperature_source")),
