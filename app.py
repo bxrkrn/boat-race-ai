@@ -5134,22 +5134,66 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                     "強みだけでなく不安材料も見て判断してね。参考評価は的中率を保証するものではないよ。"
                 )
         
-                # 3号艇の壁・4号艇の攻め足は、展示STと展示タイム等からの参考判定
+                # 3コースの壁と4コースの攻め気配を展示・機力から参考判定
                 three = race_df[race_df["進入コース"] == 3]
                 four = race_df[race_df["進入コース"] == 4]
-                if not three.empty:
-                    st.markdown("### 展開の参考チェック")
-                    three_row = three.iloc[0]
-                    st.write(
-                        f"3コース {three_row['選手名']}：展示ST {three_row['展示ST']}。"
-                        "3号艇の壁は、展示STと過去同コース成績を合わせて確認してね。"
-                    )
-                if not four.empty:
-                    four_row = four.iloc[0]
-                    st.write(
-                        f"4コース {four_row['選手名']}：展示タイム {four_row['展示タイム']}秒、"
-                        f"モーター2連対率 {four_row['モーター2連対率']}%。"
-                        "行き足・伸び足そのものの公式数値ではなく、展示と機力の参考値だよ。"
+                if not three.empty or not four.empty:
+                    st.markdown("### 3号艇の壁・4カドの攻め気配チェック")
+                    def safe_float(value):
+                        parsed = pd.to_numeric(pd.Series([value]), errors="coerce").iloc[0]
+                        return float(parsed) if pd.notna(parsed) else np.nan
+
+                    exhibition_values = pd.to_numeric(race_df["展示タイム"], errors="coerce")
+                    st_values = pd.to_numeric(race_df["展示ST"], errors="coerce")
+                    if not three.empty:
+                        three_row = three.iloc[0]
+                        three_st = safe_float(three_row.get("展示ST"))
+                        three_avg_st = safe_float(three_row.get("平均ST"))
+                        four_st = safe_float(four.iloc[0].get("展示ST")) if not four.empty else np.nan
+                        if pd.notna(three_st) and pd.notna(four_st):
+                            if three_st <= four_st - 0.03 and (pd.isna(three_avg_st) or three_avg_st <= 0.18):
+                                wall_label = "壁として機能しそう"
+                                wall_reason = "3コースの展示STが4コースより0.03秒以上早い"
+                            elif four_st <= three_st - 0.03 or (pd.notna(three_avg_st) and three_avg_st >= 0.19):
+                                wall_label = "壁が弱くなる可能性"
+                                wall_reason = "4コースの展示STが優勢、または3コースの平均STが遅め"
+                            else:
+                                wall_label = "判断材料が拮抗"
+                                wall_reason = "3・4コースの展示ST差が小さい"
+                        else:
+                            wall_label = "データ不足"
+                            wall_reason = "3・4コースの展示STがそろっていない"
+                        st.write(
+                            f"**3コース {three_row['選手名']}：{wall_label}**"
+                            f"（展示ST {three_st if pd.notna(three_st) else '未取得'}／"
+                            f"平均ST {three_avg_st if pd.notna(three_avg_st) else '未取得'}）。{wall_reason}。"
+                        )
+                    if not four.empty:
+                        four_row = four.iloc[0]
+                        four_time = safe_float(four_row.get("展示タイム"))
+                        four_st = safe_float(four_row.get("展示ST"))
+                        four_motor = safe_float(four_row.get("モーター2連対率"))
+                        valid_times = exhibition_values.dropna()
+                        valid_sts = st_values.dropna()
+                        time_rank = int((valid_times < four_time).sum() + 1) if pd.notna(four_time) else None
+                        st_rank = int((valid_sts < four_st).sum() + 1) if pd.notna(four_st) else None
+                        attack_points = sum([
+                            time_rank is not None and time_rank <= 2,
+                            st_rank is not None and st_rank <= 2,
+                            pd.notna(four_motor) and four_motor >= 40,
+                        ])
+                        attack_label = "攻め気配が強め" if attack_points >= 2 else (
+                            "中間評価" if attack_points == 1 else "強い材料は未確認"
+                        )
+                        st.write(
+                            f"**4コース {four_row['選手名']}：{attack_label}**"
+                            f"（展示タイム順位 {time_rank if time_rank is not None else '未取得'}位／"
+                            f"展示ST順位 {st_rank if st_rank is not None else '未取得'}位／"
+                            f"モーター2連対率 {four_motor if pd.notna(four_motor) else '未取得'}%）。"
+                        )
+                    st.caption(
+                        "展示ST・展示タイム・平均ST・モーター成績による簡易チェック。実際の壁や行き足・伸び足を直接測定したものではなく、"
+                        "この判定だけで予想結果を決めないでね。"
                     )
         
                 with st.expander("3連単120通りの全評価を見る"):
