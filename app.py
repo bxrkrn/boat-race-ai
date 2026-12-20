@@ -2802,6 +2802,9 @@ def main():
                                 "買い目": "-".join(str(boat) for boat in ticket),
                                 "参考スコア": bet[1],
                                 "公式オッズ": f"{float(bet[2]):.1f}倍",
+                                "評価の根拠": " / ".join(st.session_state.get("last_combo_reasons", {}).get("-".join(str(int(boat)) for boat in ticket), [])[:4]) or "各着順の評価スコアをもとに選出",
+                                "プラス材料": " / ".join(st.session_state.get("last_combo_strengths", {}).get("-".join(str(int(boat)) for boat in ticket), [])[:3]) or "目立ったプラス材料なし",
+                                "注意材料": " / ".join(st.session_state.get("last_combo_risks", {}).get("-".join(str(int(boat)) for boat in ticket), [])[:3]) or "目立った注意材料なし",
                             })
                 if export_bets:
                     st.download_button(
