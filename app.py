@@ -1798,6 +1798,10 @@ def main():
                 "過去同コース平均ST": num(hist["平均ST"]) if hist is not None else np.nan,
                 "過去同コース平均ST順位": num(hist["平均ST順位"]) if hist is not None else np.nan,
                 "過去同コースSTばらつき": num(hist.get("STばらつき")) if hist is not None else np.nan,
+                "過去同コース逃げ勝利数": int(num(hist.get("決まり手_逃げ"), 0)) if hist is not None else 0,
+                "過去同コース差し勝利数": int(num(hist.get("決まり手_差し"), 0)) if hist is not None else 0,
+                "過去同コースまくり勝利数": int(num(hist.get("決まり手_まくり"), 0)) if hist is not None else 0,
+                "過去同コースまくり差し勝利数": int(num(hist.get("決まり手_まくり差し"), 0)) if hist is not None else 0,
                 "ST有効回数": int(num(hist.get("ST有効回数"), 0)) if hist is not None else 0,
                 "スタート評価補正": round(st_factor, 3),
                 "決まり手評価補正": round(technique_factor, 3),
@@ -5292,6 +5296,23 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             safe_float(four_history_rows.iloc[0].get("過去同コース1着率(%)"))
                             if not four_history_rows.empty else np.nan
                         )
+                        four_technique_counts = {
+                            "まくり": safe_float(four_history_rows.iloc[0].get("過去同コースまくり勝利数")) if not four_history_rows.empty else np.nan,
+                            "まくり差し": safe_float(four_history_rows.iloc[0].get("過去同コースまくり差し勝利数")) if not four_history_rows.empty else np.nan,
+                            "差し": safe_float(four_history_rows.iloc[0].get("過去同コース差し勝利数")) if not four_history_rows.empty else np.nan,
+                        }
+                        four_technique_total = sum(
+                            value for value in four_technique_counts.values() if pd.notna(value)
+                        )
+                        four_technique_text = (
+                            "／過去4コースの決まり手 "
+                            + "・".join(
+                                f"{name}{int(value)}回" for name, value in four_technique_counts.items()
+                                if pd.notna(value) and value > 0
+                            )
+                            if any(pd.notna(value) and value > 0 for value in four_technique_counts.values())
+                            else "／過去4コースのまくり・まくり差し・差し実績なし、または未取得"
+                        )
                         four_history_avg_st = (
                             safe_float(four_history_rows.iloc[0].get("過去同コース平均ST"))
                             if not four_history_rows.empty else np.nan
@@ -5336,6 +5357,7 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             f"{history_text}{history_confidence}。"
                             f"過去4コース平均ST {four_history_avg_st if pd.notna(four_history_avg_st) else '未取得'}、"
                             f"STばらつき {four_history_st_variation if pd.notna(four_history_st_variation) else '未取得'}。"
+                            f"{four_technique_text}。"
                         )
 
                         # 4カドが攻めた場合の外隣（5・6コース）の連動候補を評価
