@@ -8,6 +8,7 @@ import zipfile
 import numpy as np
 import pandas as pd
 import requests
+import re
 import streamlit as st
 try:
     from sklearn.ensemble import HistGradientBoostingClassifier
@@ -88,7 +89,7 @@ def main():
         return TECHNIQUES.get(n, "不明")
 
 
-    @st.cache_data(ttl=60, show_spinner=False)
+    @st.cache_data(ttl=10, show_spinner=False)
     def get_json(url):
         # 通信が一時的に不安定な場合に備えて、最大2回まで再試行する。
         for attempt in range(2):
@@ -119,7 +120,7 @@ def main():
             return parsed
         if source_value is None:
             return np.nan
-        match = re.search(r"-?\\d+(?:\\.\\d+)?", str(source_value).replace(",", ""))
+        match = re.search(r"-?\d+(?:\.\d+)?", str(source_value).replace(",", ""))
         return float(match.group(0)) if match else np.nan
 
 
@@ -2125,10 +2126,10 @@ def main():
             st.warning("一部の過去結果に欠損や重複の可能性があるよ。該当データは分析結果に影響する場合があるよ。")
 
     st.info(
-        "展示タイム・展示STは本日の出走データに含まれる値を使っているよ。"
-        "このAPIは各項目の個別の公開・更新時刻を返さないため、最新公開時刻までは確認できないよ。"
-        "データ更新後も展示値が空欄なら、公式の展示情報と照らし合わせてね。"
-        "通常のデータ取得結果はキャッシュされることがあり、更新ボタンでキャッシュを消去できるよ。"
+        "展示タイム・展示STは直前情報（preview）の値を使っているよ。"
+        "データ取得キャッシュは10秒に短縮し、更新ボタンではキャッシュを消して取り直すよ。"
+        "ただし、元API側の更新間隔・公開待ちはアプリ側では短縮できないため、公開直後でも反映に数分かかる場合があるよ。"
+        "展示値が空欄なら、公式の展示情報を確認してから再更新してね。"
     )
 
     st.success(
