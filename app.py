@@ -2286,6 +2286,60 @@ def main():
                             if len(big_upset) >= 5:
                                 break
                     st.session_state["last_big_upset"] = big_upset
+
+                    # 公式3連単オッズが100〜300倍の組み合わせから、評価スコア上位を別枠で5点選ぶ。
+                    realistic_big_upset = []
+                    try:
+                        odds_date = race_df.iloc[0].get("日付")
+                        odds_stadium = race_df.iloc[0].get("場番号")
+                        odds_race_number = race_df.iloc[0].get("レース")
+                        with st.spinner("公式3連単オッズを確認中..."):
+                            official_odds = fetch_official_trifecta_odds(
+                                odds_date, odds_stadium, odds_race_number
+                            )
+                        excluded_tickets = normal_ticket_keys | {
+                            tuple(item[0]) for item in big_upset
+                            if isinstance(item, (list, tuple)) and len(item) >= 2
+                        }
+                        realistic_pool = []
+                        for candidate in all_combos:
+                            if not isinstance(candidate, (list, tuple)) or len(candidate) < 2:
+                                continue
+                            try:
+                                ticket_key = tuple(int(value) for value in candidate[0])
+                                score_value = float(candidate[1])
+                            except (TypeError, ValueError, OverflowError):
+                                continue
+                            odds_value = official_odds.get(ticket_key)
+                            if (
+                                len(ticket_key) == 3 and len(set(ticket_key)) == 3
+                                and ticket_key not in excluded_tickets
+                                and np.isfinite(score_value)
+                                and odds_value is not None
+                                and 100 <= float(odds_value) <= 300
+                            ):
+                                realistic_pool.append((ticket_key, score_value, float(odds_value)))
+                        realistic_pool.sort(key=lambda item: item[1], reverse=True)
+                        used_first_boats = set()
+                        for ticket_key, score_value, odds_value in realistic_pool:
+                            if ticket_key[0] not in used_first_boats:
+                                realistic_big_upset.append((ticket_key, score_value, odds_value))
+                                used_first_boats.add(ticket_key[0])
+                            if len(realistic_big_upset) >= 5:
+                                break
+                        if len(realistic_big_upset) < 5:
+                            selected_realistic = {tuple(item[0]) for item in realistic_big_upset}
+                            for ticket_key, score_value, odds_value in realistic_pool:
+                                if ticket_key not in selected_realistic:
+                                    realistic_big_upset.append((ticket_key, score_value, odds_value))
+                                    selected_realistic.add(ticket_key)
+                                if len(realistic_big_upset) >= 5:
+                                    break
+                    except Exception:
+                        official_odds = {}
+                        realistic_big_upset = []
+                    st.session_state["last_realistic_big_upset"] = realistic_big_upset
+                    st.session_state["last_realistic_big_odds_count"] = len(official_odds) if isinstance(official_odds, dict) else 0
                     st.session_state["last_combo_reasons"] = combo_reasons
                     st.session_state["last_combo_strengths"] = combo_strengths
                     st.session_state["last_combo_risks"] = combo_risks
@@ -2327,6 +2381,7 @@ def main():
                 summary_main = st.session_state.get("last_main", [])
                 summary_upset = st.session_state.get("last_upset", [])
                 summary_big_upset = st.session_state.get("last_big_upset", [])
+                summary_realistic_big = st.session_state.get("last_realistic_big_upset", [])
                 summary_cols = st.columns(3)
                 if not summary_ranking.empty:
                     summary_top = summary_ranking.iloc[0]
@@ -2368,7 +2423,24 @@ def main():
                     st.caption("総合評価3位以下の艇を1着候補に含み、評価順位4位以下の艇が2艇以上絡む組み合わせを優先。5点に足りない場合は条件を少し広げて補っているよ。")
                 else:
                     st.info("今回のデータでは条件に合う大穴候補を5点そろえられなかったよ。")
-                st.caption("参考スコアは今回の候補内で比較するための評価値で、的中確率やオッズ・払戻金を示すものではないよ。")
+
+                st.markdown("**現実的な大穴予想（公式オッズ100〜300倍）**")
+                if summary_realistic_big:
+                    realistic_rows = []
+                    for realistic_index, realistic_bet in enumerate(summary_realistic_big, start=1):
+                        realistic_rows.append({
+                            "順位": realistic_index,
+                            "3連単": "-".join(str(int(boat)) for boat in realistic_bet[0]),
+                            "公式オッズ": f"{float(realistic_bet[2]):.1f}倍",
+                            "参考スコア": round(float(realistic_bet[1]), 3),
+                        })
+                    st.dataframe(pd.DataFrame(realistic_rows), use_container_width=True, hide_index=True)
+                    st.caption("公式サイトから取得できた現在のオッズが100〜300倍の候補だけを表示。候補内ではアプリの評価スコアが高い順だよ。")
+                elif int(st.session_state.get("last_realistic_big_odds_count", 0)) == 0:
+                    st.info("公式オッズを取得できなかったよ。通信状況や公式サイトの表示を確認してね。オッズを推測して表示することはしていないよ。")
+                else:
+                    st.info("公式オッズは取得できたけれど、100〜300倍で本命・穴狙い・大穴と重ならない候補が見つからなかったよ。")
+                st.caption("オッズは発売状況で変動するよ。表示は取得時点の参考値で、締切前に公式サイトで再確認してね。参考スコアは的中確率ではないよ。")
 
                 # 総合評価1位の艇について、取得できている数値から評価の根拠を短く整理する。
                 if not summary_ranking.empty:
@@ -2537,6 +2609,7 @@ def main():
                     ("本命", st.session_state.get("last_main", [])),
                     ("穴狙い", st.session_state.get("last_upset", [])),
                     ("大穴", st.session_state.get("last_big_upset", [])),
+                    ("現実的な大穴", st.session_state.get("last_realistic_big_upset", [])),
                 ]:
                     for bet in bet_list:
                         if isinstance(bet, (list, tuple)) and len(bet) >= 2:
@@ -2547,6 +2620,7 @@ def main():
                                     "区分": bet_type,
                                     "買い目": "-".join(str(boat) for boat in ticket),
                                     "参考スコア": bet[1],
+                                    **({"公式オッズ": f"{float(bet[2]):.1f}倍"} if bet_type == "現実的な大穴" and len(bet) >= 3 else {}),
                                 })
                 if export_bets:
                     st.download_button(
@@ -2558,7 +2632,7 @@ def main():
                     )
                     # スマホのメモや共有先でも読みやすいテキスト形式で買い目を保存。
                     ticket_text_lines = [f"{selected_label} 3連単予想", f"作成日時：{datetime.now().strftime('%Y-%m-%d %H:%M')}", ""]
-                    for ticket_type in ["本命", "穴狙い", "大穴"]:
+                    for ticket_type in ["本命", "穴狙い", "大穴", "現実的な大穴"]:
                         ticket_text_lines.append(f"【{ticket_type}】")
                         ticket_rows = [row for row in export_bets if row["区分"] == ticket_type]
                         if ticket_rows:
@@ -2567,7 +2641,8 @@ def main():
                                     score_label = f"{float(row['参考スコア']):.2f}"
                                 except (TypeError, ValueError, OverflowError):
                                     score_label = str(row["参考スコア"])
-                                ticket_text_lines.append(f"{index}. {row['買い目']}（参考スコア：{score_label}）")
+                                odds_label = f"／公式オッズ：{row['公式オッズ']}" if row.get("公式オッズ") else ""
+                                ticket_text_lines.append(f"{index}. {row['買い目']}（{odds_label.lstrip('／')}参考スコア：{score_label}）")
                         else:
                             ticket_text_lines.append("買い目なし")
                         ticket_text_lines.append("")
@@ -2614,6 +2689,12 @@ def main():
                     if isinstance(item, (list, tuple)) and len(item) >= 2
                     and isinstance(item[0], (list, tuple)) and len(item[0]) == 3
                 }
+                realistic_big_ticket_keys = {
+                    tuple(int(value) for value in item[0])
+                    for item in st.session_state.get("last_realistic_big_upset", [])
+                    if isinstance(item, (list, tuple)) and len(item) >= 3
+                    and isinstance(item[0], (list, tuple)) and len(item[0]) == 3
+                }
                 for item in st.session_state.get("last_all", []):
                     if not isinstance(item, (list, tuple)) or len(item) < 2:
                         continue
@@ -2628,7 +2709,9 @@ def main():
                     if len(set(ticket_key)) != 3 or not all(1 <= boat <= 6 for boat in ticket_key):
                         continue
                     ticket_label = "-".join(map(str, ticket_key))
-                    if ticket_key in big_upset_ticket_keys:
+                    if ticket_key in realistic_big_ticket_keys:
+                        category = "現実的な大穴"
+                    elif ticket_key in big_upset_ticket_keys:
                         category = "大穴"
                     elif ticket_key in main_ticket_keys and ticket_key in upset_ticket_keys:
                         category = "本命・穴狙い重複"
@@ -2687,9 +2770,11 @@ def main():
                 main_report_rows = [row for row in export_bets if row["区分"] == "本命"]
                 upset_report_rows = [row for row in export_bets if row["区分"] == "穴狙い"]
                 big_upset_report_rows = [row for row in export_bets if row["区分"] == "大穴"]
+                realistic_big_report_rows = [row for row in export_bets if row["区分"] == "現実的な大穴"]
                 main_report_html = pd.DataFrame(main_report_rows).to_html(index=False, escape=True, border=0, classes="data-table") if main_report_rows else "<p>本命買い目データなし</p>"
                 upset_report_html = pd.DataFrame(upset_report_rows).to_html(index=False, escape=True, border=0, classes="data-table") if upset_report_rows else "<p>穴狙い買い目データなし</p>"
                 big_upset_report_html = pd.DataFrame(big_upset_report_rows).to_html(index=False, escape=True, border=0, classes="data-table") if big_upset_report_rows else "<p>大穴買い目データなし</p>"
+                realistic_big_report_html = pd.DataFrame(realistic_big_report_rows).to_html(index=False, escape=True, border=0, classes="data-table") if realistic_big_report_rows else "<p>現実的な大穴買い目データなし</p>"
                 check_report_html = "".join(f"<li>{html.escape(str(item))}</li>" for item in final_checks) if final_checks else "<li>主要な確認項目に目立つ警告なし</li>"
                 html_report = f"""<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2708,6 +2793,7 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
 <h2>本命の買い目</h2>{main_report_html}
 <h2>穴狙いの買い目</h2>{upset_report_html}
 <h2>大穴予想</h2>{big_upset_report_html}
+<h2>現実的な大穴予想（公式オッズ100〜300倍）</h2>{realistic_big_report_html}
 <p class="note">参考スコアは予想内部の比較用数値で、的中確率・オッズ・払戻金を示すものではないよ。締切前に公式情報を確認してね。</p>
 </body></html>"""
                 st.download_button(
