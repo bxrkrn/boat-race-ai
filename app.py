@@ -184,6 +184,12 @@ def main():
             "天候": weather_name(preview.get("weather_number")),
             "気温": temperature_value(preview.get("air_temperature"), preview.get("air_temperature_source")),
             "水温": temperature_value(preview.get("water_temperature"), preview.get("water_temperature_source")),
+            "風向元データ": preview.get("wind_direction_number_source"),
+            "気温元データ": preview.get("air_temperature_source"),
+            "水温元データ": preview.get("water_temperature_source"),
+            "風向数値元データ": preview.get("wind_direction_number"),
+            "気温数値元データ": preview.get("air_temperature"),
+            "水温数値元データ": preview.get("water_temperature"),
             "グレード": num(race.get("grade_number")),
             "レースタイトル": race.get("title", ""),
             "レースサブタイトル": race.get("subtitle", ""),
@@ -2211,6 +2217,15 @@ def main():
                     f"風速：{first['風速']}m｜波高：{first['波高']}cm｜"
                     f"気温：{first['気温']}℃｜水温：{first['水温']}℃"
                 )
+                with st.expander("風向・気温・水温の取得元を確認"):
+                    st.write({
+                        "風向（元データ）": first.get("風向元データ"),
+                        "風向（数値データ）": first.get("風向数値元データ"),
+                        "気温（元データ）": first.get("気温元データ"),
+                        "気温（数値データ）": first.get("気温数値元データ"),
+                        "水温（元データ）": first.get("水温元データ"),
+                        "水温（数値データ）": first.get("水温数値元データ"),
+                    })
             show_cols = [
                 "枠番", "進入コース", "選手名", "級別", "年齢", "全国勝率", "全国2連対率",
                 "当地勝率", "当地2連対率", "モーター番号", "モーター2連対率",
