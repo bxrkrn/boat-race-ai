@@ -3484,6 +3484,31 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         role_display = role_display.rename(columns={role_score_column: "着順別評価"})
                         st.dataframe(role_display.round(3), use_container_width=True, hide_index=True)
                 st.caption("着順別評価は今回の出走データから計算した相対的な参考値だよ。実際の着順や的中確率を保証するものではないよ。")
+
+                # 展示後に比較しやすいよう、タイムと展示STの上位艇を別々に表示する。
+                st.markdown("#### 展示データの上位候補")
+                exhibition_views = st.columns(2)
+                with exhibition_views[0]:
+                    st.markdown("**展示タイム上位（速い順）**")
+                    time_table = ranking.copy()
+                    time_table["_展示タイム数値"] = pd.to_numeric(time_table["展示タイム"], errors="coerce")
+                    time_table = time_table.dropna(subset=["_展示タイム数値"]).sort_values("_展示タイム数値").head(3)
+                    if not time_table.empty:
+                        time_display = time_table[["枠番", "選手名", "_展示タイム数値"]].rename(columns={"_展示タイム数値": "展示タイム"})
+                        st.dataframe(time_display.round(2), use_container_width=True, hide_index=True)
+                    else:
+                        st.caption("展示タイムを取得できていないよ。")
+                with exhibition_views[1]:
+                    st.markdown("**展示ST上位（数値が小さい順）**")
+                    st_table = ranking.copy()
+                    st_table["_展示ST数値"] = pd.to_numeric(st_table["展示ST"], errors="coerce")
+                    st_table = st_table.dropna(subset=["_展示ST数値"]).sort_values("_展示ST数値").head(3)
+                    if not st_table.empty:
+                        st_display = st_table[["枠番", "選手名", "_展示ST数値"]].rename(columns={"_展示ST数値": "展示ST"})
+                        st.dataframe(st_display.round(3), use_container_width=True, hide_index=True)
+                    else:
+                        st.caption("展示STを取得できていないよ。")
+                st.caption("展示タイムは小さいほど速く、展示STは数値が小さいほど早いスタートを示すよ。展示STだけで本番のスタートを断定せず、F持ちや過去のST傾向も合わせて確認してね。")
                 if len(ranking) >= 2:
                     top_score = num(ranking.iloc[0].get("評価スコア"), 0)
                     second_score = num(ranking.iloc[1].get("評価スコア"), 0)
