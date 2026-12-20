@@ -5196,23 +5196,44 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         three_st = safe_float(three_row.get("展示ST"))
                         three_avg_st = safe_float(three_row.get("平均ST"))
                         four_st = safe_float(four.iloc[0].get("展示ST")) if not four.empty else np.nan
+                        three_time = safe_float(three_row.get("展示タイム"))
+                        three_motor = safe_float(three_row.get("モーター2連対率"))
+                        four_motor_for_wall = safe_float(four.iloc[0].get("モーター2連対率")) if not four.empty else np.nan
+                        time_advantage = (
+                            pd.notna(three_time) and pd.notna(four.iloc[0].get("展示タイム"))
+                            and three_time <= safe_float(four.iloc[0].get("展示タイム")) - 0.05
+                        ) if not four.empty else False
+                        wall_points = sum([
+                            pd.notna(three_st) and pd.notna(four_st) and three_st <= four_st - 0.02,
+                            pd.notna(three_avg_st) and three_avg_st <= 0.16,
+                            time_advantage,
+                            pd.notna(three_motor) and three_motor >= 40,
+                        ])
+                        weak_points = sum([
+                            pd.notna(three_st) and pd.notna(four_st) and four_st <= three_st - 0.02,
+                            pd.notna(three_avg_st) and three_avg_st >= 0.19,
+                            pd.notna(three_motor) and pd.notna(four_motor_for_wall) and three_motor <= four_motor_for_wall - 10,
+                        ])
                         if pd.notna(three_st) and pd.notna(four_st):
-                            if three_st <= four_st - 0.03 and (pd.isna(three_avg_st) or three_avg_st <= 0.18):
-                                wall_label = "壁として機能しそう"
-                                wall_reason = "3コースの展示STが4コースより0.03秒以上早い"
-                            elif four_st <= three_st - 0.03 or (pd.notna(three_avg_st) and three_avg_st >= 0.19):
-                                wall_label = "壁が弱くなる可能性"
-                                wall_reason = "4コースの展示STが優勢、または3コースの平均STが遅め"
+                            if wall_points >= 2 and weak_points == 0:
+                                wall_label = "壁として機能する材料が多め"
+                                wall_reason = "展示ST・平均ST・展示タイム・モーターを総合"
+                            elif weak_points >= 2:
+                                wall_label = "壁が弱くなる材料あり"
+                                wall_reason = "4コースのST優勢や3コースの機力面を確認"
                             else:
                                 wall_label = "判断材料が拮抗"
-                                wall_reason = "3・4コースの展示ST差が小さい"
+                                wall_reason = "3・4コースのスタートと機力に決め手なし"
                         else:
                             wall_label = "データ不足"
                             wall_reason = "3・4コースの展示STがそろっていない"
                         st.write(
                             f"**3コース {three_row['選手名']}：{wall_label}**"
                             f"（展示ST {three_st if pd.notna(three_st) else '未取得'}／"
-                            f"平均ST {three_avg_st if pd.notna(three_avg_st) else '未取得'}）。{wall_reason}。"
+                            f"平均ST {three_avg_st if pd.notna(three_avg_st) else '未取得'}／"
+                            f"展示タイム {three_time if pd.notna(three_time) else '未取得'}／"
+                            f"モーター2連対率 {three_motor if pd.notna(three_motor) else '未取得'}%）。"
+                            f"{wall_reason}。壁の成立を直接予測するものではなく、参考材料数は強弱各{wall_points}/{weak_points}点だよ。"
                         )
                     if not four.empty:
                         four_row = four.iloc[0]
