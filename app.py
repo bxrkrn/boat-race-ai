@@ -2523,6 +2523,18 @@ def main():
                             mime="text/csv",
                             key="download_official_trifecta_odds",
                         )
+                        realistic_odds_export_df = odds_export_df[
+                            odds_export_df["公式オッズ"].between(100, 300, inclusive="both")
+                        ].copy()
+                        st.download_button(
+                            "🎯 100〜300倍のオッズだけCSV保存",
+                            data=realistic_odds_export_df.to_csv(index=False).encode("utf-8-sig"),
+                            file_name=f"公式3連単オッズ_100-300倍_{odds_export_date}.csv",
+                            mime="text/csv",
+                            key="download_realistic_official_trifecta_odds",
+                            disabled=realistic_odds_export_df.empty,
+                        )
+                        st.caption(f"100〜300倍だけの一覧：{len(realistic_odds_export_df)}通り。該当がない場合は保存ボタンを使えないよ。")
                 st.caption(f"公式3連単オッズ取得状況：120通り中 {odds_retrieved_count}通り（{odds_coverage:.1f}%）")
                 if 0 < odds_retrieved_count < 120:
                     st.warning("公式オッズを120通りすべて取得できていないよ。100〜300倍の候補が一部抜けている可能性があるため、更新ボタンを押してから予想を作り直してね。")
