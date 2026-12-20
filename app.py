@@ -2385,7 +2385,7 @@ def main():
                     st.session_state["last_realistic_big_upset"] = realistic_big_upset
                     st.session_state["last_realistic_big_candidate_count"] = realistic_candidate_count
                     st.session_state["last_realistic_big_odds_count"] = len(official_odds) if isinstance(official_odds, dict) else 0
-                    st.session_state["last_realistic_big_odds_fetched_at"] = datetime.now()
+                    st.session_state["last_realistic_big_odds_fetched_at"] = datetime.now(ZoneInfo("Asia/Tokyo"))
                     st.session_state["last_combo_reasons"] = combo_reasons
                     st.session_state["last_combo_strengths"] = combo_strengths
                     st.session_state["last_combo_risks"] = combo_risks
@@ -2473,12 +2473,15 @@ def main():
                 st.markdown("**現実的な大穴予想（公式オッズ100〜300倍）**")
                 odds_fetched_at = st.session_state.get("last_realistic_big_odds_fetched_at")
                 if odds_fetched_at is not None:
-                    odds_age_seconds = max(0, int((datetime.now() - odds_fetched_at).total_seconds()))
+                    odds_now = datetime.now(ZoneInfo("Asia/Tokyo"))
+                    if odds_fetched_at.tzinfo is None:
+                        odds_fetched_at = odds_fetched_at.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                    odds_age_seconds = max(0, int((odds_now - odds_fetched_at).total_seconds()))
                     if odds_age_seconds >= 60:
                         odds_age_minutes = odds_age_seconds // 60
                         st.warning(f"公式オッズを取得してから約{odds_age_minutes}分経過しているよ。オッズは変動するので、更新ボタンを押して予想を作り直してね。")
                     else:
-                        st.caption(f"公式オッズ取得から約{odds_age_seconds}秒。発売中は変動するため、投票直前に公式サイトでも確認してね。")
+                        st.caption(f"公式オッズ取得から約{odds_age_seconds}秒。取得時刻：{odds_fetched_at.strftime('%H:%M:%S')}（日本時間）。発売中は変動するため、投票直前に公式サイトでも確認してね。")
                 odds_retrieved_count = int(st.session_state.get("last_realistic_big_odds_count", 0))
                 odds_coverage = min(100.0, odds_retrieved_count / 120 * 100)
                 st.caption(f"公式3連単オッズ取得状況：120通り中 {odds_retrieved_count}通り（{odds_coverage:.1f}%）")
