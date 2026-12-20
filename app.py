@@ -2701,6 +2701,16 @@ def main():
                     combo_strengths = {}
                 if not isinstance(combo_risks, dict):
                     combo_risks = {}
+
+                def format_combo_evidence(value, limit, fallback):
+                    if isinstance(value, (list, tuple)):
+                        parts = [str(part).strip() for part in value if str(part).strip()]
+                    elif isinstance(value, str):
+                        parts = [part.strip() for part in value.replace("／", "|").split("|") if part.strip()]
+                    else:
+                        parts = []
+                    return " / ".join(parts[:limit]) if parts else fallback
+
                 if summary_realistic_big:
                     realistic_rows = []
                     for realistic_index, realistic_bet in enumerate(summary_realistic_big, start=1):
@@ -2711,9 +2721,9 @@ def main():
                             "3連単": realistic_ticket_label,
                             "公式オッズ": f"{float(realistic_bet[2]):.1f}倍",
                             "参考スコア": round(float(realistic_bet[1]), 3),
-                            "評価の根拠": " / ".join(combo_reasons.get(realistic_ticket_label, [])[:4]) or "各着順の評価スコアをもとに選出",
-                            "プラス材料": " / ".join(combo_strengths.get(realistic_ticket_label, [])[:3]) or "目立ったプラス材料なし",
-                            "注意材料": " / ".join(combo_risks.get(realistic_ticket_label, [])[:3]) or "目立った注意材料なし",
+                            "評価の根拠": format_combo_evidence(combo_reasons.get(realistic_ticket_label), 4, "各着順の評価スコアをもとに選出"),
+                            "プラス材料": format_combo_evidence(combo_strengths.get(realistic_ticket_label), 3, "目立ったプラス材料なし"),
+                            "注意材料": format_combo_evidence(combo_risks.get(realistic_ticket_label), 3, "目立った注意材料なし"),
                         })
                     st.dataframe(pd.DataFrame(realistic_rows), use_container_width=True, hide_index=True)
                     # 選出した5点以外にも、評価スコアが高い次点候補を最大5点表示する。
@@ -2729,8 +2739,8 @@ def main():
                                 "3連単": alternative_label,
                                 "公式オッズ": f"{float(alternative_bet[2]):.1f}倍",
                                 "参考スコア": round(float(alternative_bet[1]), 3),
-                                "評価の根拠": " / ".join(combo_reasons.get(alternative_label, [])[:3]) or "各着順の評価スコアをもとに選出",
-                                "注意材料": " / ".join(combo_risks.get(alternative_label, [])[:2]) or "目立った注意材料なし",
+                                "評価の根拠": format_combo_evidence(combo_reasons.get(alternative_label), 3, "各着順の評価スコアをもとに選出"),
+                                "注意材料": format_combo_evidence(combo_risks.get(alternative_label), 2, "目立った注意材料なし"),
                             })
                         st.dataframe(pd.DataFrame(alternative_rows), use_container_width=True, hide_index=True)
                         st.caption("追加候補は本選出の5点には含めていない次点候補。すべて公式オッズ100〜300倍の範囲から選んでいるよ。")
