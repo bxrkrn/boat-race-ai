@@ -2164,6 +2164,7 @@ def main():
                     st.session_state["last_upset"] = upset
                     st.session_state["last_all"] = all_combos
                     st.session_state["last_input_snapshot"] = race_df.copy()
+                    st.session_state["last_prediction_created_at"] = datetime.now()
                     st.session_state["last_race"] = selected_label
         
             if st.session_state.get("last_race") == selected_label and "last_ranking" in st.session_state:
@@ -2171,6 +2172,9 @@ def main():
 
                 # 予想結果の要点を最初にまとめて表示する。
                 st.markdown("### 🧭 今回の予想サマリー")
+                prediction_created_at = st.session_state.get("last_prediction_created_at")
+                if prediction_created_at is not None:
+                    st.caption(f"この予想の作成日時：{prediction_created_at.strftime('%Y年%m月%d日 %H:%M:%S')}")
                 summary_ranking = ranking.sort_values("評価スコア", ascending=False) if "評価スコア" in ranking.columns else ranking
                 summary_main = st.session_state.get("last_main", [])
                 summary_upset = st.session_state.get("last_upset", [])
