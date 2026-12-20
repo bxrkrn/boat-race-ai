@@ -2517,9 +2517,19 @@ def main():
                         except (TypeError, ValueError, OverflowError):
                             continue
                         odds_export_rows.append({
+                            "1着艇": int(odds_ticket[0]),
+                            "2着艇": int(odds_ticket[1]),
+                            "3着艇": int(odds_ticket[2]),
                             "3連単": ticket_text,
                             "公式オッズ": odds_number,
-                            "オッズ帯": "100〜300倍" if 100 <= odds_number <= 300 else "対象外",
+                            "オッズ帯": (
+                                "100〜150倍" if 100 <= odds_number < 150 else
+                                "150〜200倍" if 150 <= odds_number < 200 else
+                                "200〜250倍" if 200 <= odds_number < 250 else
+                                "250〜300倍" if 250 <= odds_number <= 300 else
+                                "300倍超" if odds_number > 300 else
+                                "100倍未満"
+                            ),
                         })
                     if odds_export_rows:
                         odds_export_df = pd.DataFrame(odds_export_rows).sort_values("公式オッズ")
