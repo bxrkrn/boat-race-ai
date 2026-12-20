@@ -5342,8 +5342,18 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                     f"会場全体の4コース1着率 {baseline_rate:.1f}% と比べて、"
                                     f"この条件は {abs(difference):.1f}ポイント {comparison}よ。"
                                 )
-                            if int(hist_row["出走数"]) < 20:
-                                st.caption("同条件の出走数が20回未満なので、まだ参考値として見てね。")
+                            sample_count = int(hist_row["出走数"])
+                            if sample_count < 20:
+                                confidence_label = "低（参考程度）"
+                                confidence_note = "同条件の出走数が20回未満。数字の振れが大きい可能性があるよ。"
+                            elif sample_count < 50:
+                                confidence_label = "中（傾向の目安）"
+                                confidence_note = "同条件の出走数は20〜49回。傾向は見えるけれど過信は禁物。"
+                            else:
+                                confidence_label = "比較的高め"
+                                confidence_note = "同条件の出走数が50回以上。ただし将来の結果を保証するものではないよ。"
+                            st.write(f"データ信頼度の目安：{confidence_label}")
+                            st.caption(confidence_note)
                         elif not four_course_history.empty:
                             st.info("同じ風速・波高帯の4コース成績はまだ不足しているよ。会場の他条件を表示するね。")
                             st.dataframe(
