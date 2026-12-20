@@ -2229,6 +2229,43 @@ def main():
                     st.write(summary_ticket_text(summary_upset))
                 st.caption("参考スコアは今回の候補内で比較するための評価値で、的中確率やオッズ・払戻金を示すものではないよ。")
 
+                # 6艇全体のデータ不足・注意レベル・上位差から、レース全体の注意度を整理する。
+                st.markdown("#### 🧩 レース全体の注意度")
+                race_caution_reasons = []
+                high_attention_count = 0
+                incomplete_boat_count = 0
+                if "注意レベル" in ranking.columns:
+                    high_attention_count = int((ranking["注意レベル"].astype(str) == "高").sum())
+                    if high_attention_count:
+                        race_caution_reasons.append(f"注意レベル「高」の艇が{high_attention_count}艇")
+                if "艇別データ充実度" in ranking.columns:
+                    incomplete_boat_count = int(ranking["艇別データ充実度"].astype(str).str.contains("不足あり", na=False).sum())
+                    if incomplete_boat_count:
+                        race_caution_reasons.append(f"データ不足の艇が{incomplete_boat_count}艇")
+                top_gap_percent = None
+                if "評価スコア" in ranking.columns and len(summary_ranking) >= 2:
+                    top_two_scores = pd.to_numeric(summary_ranking["評価スコア"].head(2), errors="coerce")
+                    if top_two_scores.notna().all():
+                        top_score_value = float(top_two_scores.iloc[0])
+                        second_score_value = float(top_two_scores.iloc[1])
+                        if abs(top_score_value) > 1e-9:
+                            top_gap_percent = max(0.0, (top_score_value - second_score_value) / abs(top_score_value) * 100)
+                if top_gap_percent is not None and top_gap_percent < 5:
+                    race_caution_reasons.append("総合評価の上位2艇が大接戦")
+                elif top_gap_percent is not None and top_gap_percent < 12:
+                    race_caution_reasons.append("総合評価の上位2艇の差が小さい")
+                if high_attention_count >= 2 or incomplete_boat_count >= 3 or (top_gap_percent is not None and top_gap_percent < 5):
+                    st.warning("注意度：高め — データや評価が不安定な要素が重なっているよ。無理に買わず、展示・進入・直前情報を確認してね。")
+                elif race_caution_reasons:
+                    st.info("注意度：確認推奨 — " + "／".join(race_caution_reasons))
+                else:
+                    st.success("注意度：低め — 今回のチェック項目では大きな注意材料は少ないよ。的中を保証するものではないので、直前情報は確認してね。")
+                if top_gap_percent is not None:
+                    st.caption(f"総合評価上位2艇の差：約{top_gap_percent:.1f}%（参考値）")
+                if race_caution_reasons:
+                    st.caption("注意材料：" + "／".join(race_caution_reasons))
+                st.caption("この注意度はアプリ内データを整理した目安で、購入・見送りを自動決定するものではないよ。")
+
                 # 投票前に見落としやすい当日情報を短く再確認する。
                 st.markdown("#### 🚦 投票前の最終チェック")
                 final_checks = []
