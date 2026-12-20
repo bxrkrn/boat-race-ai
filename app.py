@@ -2955,6 +2955,31 @@ def main():
                         zip_odds_df["公式オッズ"].between(100, 300, inclusive="both")
                     ].copy()
                     report_files["公式オッズ100-300倍.csv"] = zip_realistic_odds_df.to_csv(index=False).encode("utf-8-sig")
+                # 100〜300倍の本選出と次点候補を、根拠・強み・注意材料付きでZIPに同梱する。
+                zip_realistic_ticket_rows = []
+                for zip_category, zip_items in [
+                    ("本選出", st.session_state.get("last_realistic_big_upset", [])),
+                    ("追加候補", st.session_state.get("last_realistic_big_alternatives", [])),
+                ]:
+                    for zip_rank, zip_item in enumerate(zip_items, start=1):
+                        if not isinstance(zip_item, (list, tuple)) or len(zip_item) < 3:
+                            continue
+                        zip_ticket = zip_item[0]
+                        if not isinstance(zip_ticket, (list, tuple)) or len(zip_ticket) != 3:
+                            continue
+                        zip_ticket_label = "-".join(str(int(boat)) for boat in zip_ticket)
+                        zip_realistic_ticket_rows.append({
+                            "区分": zip_category,
+                            "順位": zip_rank,
+                            "3連単": zip_ticket_label,
+                            "公式オッズ": float(zip_item[2]),
+                            "参考スコア": float(zip_item[1]),
+                            "評価の根拠": " / ".join(st.session_state.get("last_combo_reasons", {}).get(zip_ticket_label, [])[:4]) or "各着順の評価スコアをもとに選出",
+                            "プラス材料": " / ".join(st.session_state.get("last_combo_strengths", {}).get(zip_ticket_label, [])[:3]) or "目立ったプラス材料なし",
+                            "注意材料": " / ".join(st.session_state.get("last_combo_risks", {}).get(zip_ticket_label, [])[:3]) or "目立った注意材料なし",
+                        })
+                if zip_realistic_ticket_rows:
+                    report_files["現実的な大穴・本選出と追加候補.csv"] = pd.DataFrame(zip_realistic_ticket_rows).to_csv(index=False).encode("utf-8-sig")
                 if report_files:
                     zip_buffer = io.BytesIO()
                     with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as report_zip:
@@ -2967,7 +2992,7 @@ def main():
                         mime="application/zip",
                         key="download_prediction_report_bundle"
                     )
-                    st.caption("ZIPの中に、予想入力データ・6艇評価・本命/穴狙い買い目・全組み合わせ評価をまとめて保存できるよ。")
+                    st.caption("ZIPの中に、予想入力データ・6艇評価・全種類の買い目・全組み合わせ評価・公式オッズ・100〜300倍の本選出と追加候補をまとめて保存できるよ。")
 
                 # スマホでもブラウザで見返せる、1レース分のHTMLレポートを作成。
                 import html
