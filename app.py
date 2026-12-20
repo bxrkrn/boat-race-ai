@@ -2433,13 +2433,33 @@ def main():
                         saved_check = saved_prediction_input.reset_index(drop=True).copy()
                         current_check = race_df.reset_index(drop=True).copy()
                         common_columns = [column for column in saved_check.columns if column in current_check.columns]
+                        changed_columns = []
+                        for checked_column in common_columns:
+                            if (
+                                len(saved_check) != len(current_check)
+                                or not saved_check[checked_column].reset_index(drop=True).equals(
+                                    current_check[checked_column].reset_index(drop=True)
+                                )
+                            ):
+                                changed_columns.append(str(checked_column))
+                        added_columns = [str(column) for column in current_check.columns if column not in saved_check.columns]
+                        removed_columns = [str(column) for column in saved_check.columns if column not in current_check.columns]
                         inputs_changed = (
                             len(saved_check) != len(current_check)
-                            or set(saved_check.columns) != set(current_check.columns)
-                            or not saved_check[common_columns].equals(current_check[common_columns])
+                            or bool(changed_columns)
+                            or bool(added_columns)
+                            or bool(removed_columns)
                         )
                         if inputs_changed:
-                            st.warning("⚠️ 現在の出走・展示データが予想作成時から変わっている可能性があるよ。最新データで予想を作り直してね。")
+                            st.warning("⚠️ 現在の出走・展示データが予想作成時から変わっているよ。最新データで予想を作り直してね。")
+                            if changed_columns:
+                                st.caption("値が変わった項目：" + "／".join(changed_columns[:12]) + (" ほか" if len(changed_columns) > 12 else ""))
+                            if added_columns:
+                                st.caption("新しく追加された項目：" + "／".join(added_columns[:8]))
+                            if removed_columns:
+                                st.caption("現在は取得できない項目：" + "／".join(removed_columns[:8]))
+                            if len(saved_check) != len(current_check):
+                                st.caption(f"出走データの行数：予想作成時 {len(saved_check)}行 → 現在 {len(current_check)}行")
                         else:
                             st.caption("予想作成時の出走・展示データと現在のデータは一致しているよ。")
                     except Exception:
