@@ -2624,7 +2624,7 @@ def main():
                                 })
                 if export_bets:
                     st.download_button(
-                        "📥 本命・穴狙いの買い目をCSV保存",
+                        "📥 全種類の買い目をCSV保存",
                         data=pd.DataFrame(export_bets).to_csv(index=False).encode("utf-8-sig"),
                         file_name=f"{selected_label}_買い目.csv",
                         mime="text/csv",
@@ -2641,8 +2641,8 @@ def main():
                                     score_label = f"{float(row['参考スコア']):.2f}"
                                 except (TypeError, ValueError, OverflowError):
                                     score_label = str(row["参考スコア"])
-                                odds_label = f"／公式オッズ：{row['公式オッズ']}" if row.get("公式オッズ") else ""
-                                ticket_text_lines.append(f"{index}. {row['買い目']}（{odds_label.lstrip('／')}参考スコア：{score_label}）")
+                                odds_label = f"公式オッズ：{row['公式オッズ']}／" if row.get("公式オッズ") else ""
+                                ticket_text_lines.append(f"{index}. {row['買い目']}（{odds_label}参考スコア：{score_label}）")
                         else:
                             ticket_text_lines.append("買い目なし")
                         ticket_text_lines.append("")
