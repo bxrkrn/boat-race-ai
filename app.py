@@ -2269,6 +2269,37 @@ def main():
                 # 投票前に見落としやすい当日情報を短く再確認する。
                 st.markdown("#### 🚦 投票前の最終チェック")
                 final_checks = []
+                # 数値として取得できても、想定範囲を外れている値は異常候補として知らせる。
+                range_checks = {
+                    "全国勝率": (0, 10),
+                    "当地勝率": (0, 10),
+                    "全国2連対率": (0, 100),
+                    "全国3連対率": (0, 100),
+                    "当地2連対率": (0, 100),
+                    "当地3連対率": (0, 100),
+                    "モーター2連対率": (0, 100),
+                    "モーター3連対率": (0, 100),
+                    "ボート2連対率": (0, 100),
+                    "ボート3連対率": (0, 100),
+                    "平均ST": (0, 1),
+                    "展示ST": (0, 1),
+                }
+                abnormal_value_notes = []
+                for checked_column, (lower_limit, upper_limit) in range_checks.items():
+                    if checked_column not in ranking.columns:
+                        continue
+                    checked_values = pd.to_numeric(ranking[checked_column], errors="coerce")
+                    abnormal_mask = checked_values.notna() & (
+                        (checked_values < lower_limit) | (checked_values > upper_limit)
+                    )
+                    if abnormal_mask.any():
+                        abnormal_boats = [
+                            f"{int(pd.to_numeric(pd.Series([row.get('枠番')]), errors='coerce').fillna(0).iloc[0])}号艇"
+                            for _, row in ranking.loc[abnormal_mask].iterrows()
+                        ]
+                        abnormal_value_notes.append(f"{checked_column}の範囲外値（{'・'.join(abnormal_boats)}）")
+                if abnormal_value_notes:
+                    final_checks.append("数値の異常候補：" + "／".join(abnormal_value_notes))
                 if len(ranking) != 6:
                     final_checks.append(f"出走データが6艇ではない（{len(ranking)}艇）")
                 if {"展示タイム", "展示ST"}.issubset(ranking.columns):
