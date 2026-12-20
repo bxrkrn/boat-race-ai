@@ -2930,6 +2930,31 @@ def main():
                     report_files["本命・穴狙い買い目.csv"] = pd.DataFrame(export_bets).to_csv(index=False).encode("utf-8-sig")
                 if all_export_rows:
                     report_files["全120通り評価理由.csv"] = pd.DataFrame(all_export_rows).to_csv(index=False).encode("utf-8-sig")
+                # 取得済みの公式オッズ一覧と100〜300倍の候補一覧もZIPに同梱する。
+                zip_official_odds = st.session_state.get("last_official_trifecta_odds", {})
+                zip_odds_rows = []
+                if isinstance(zip_official_odds, dict):
+                    for zip_ticket, zip_odds_value in zip_official_odds.items():
+                        if not isinstance(zip_ticket, (list, tuple)) or len(zip_ticket) != 3:
+                            continue
+                        try:
+                            zip_odds_number = float(zip_odds_value)
+                            if not np.isfinite(zip_odds_number) or zip_odds_number <= 0:
+                                continue
+                            zip_odds_rows.append({
+                                "3連単": "-".join(str(int(boat)) for boat in zip_ticket),
+                                "公式オッズ": zip_odds_number,
+                                "オッズ帯": "100〜300倍" if 100 <= zip_odds_number <= 300 else "対象外",
+                            })
+                        except (TypeError, ValueError, OverflowError):
+                            continue
+                if zip_odds_rows:
+                    zip_odds_df = pd.DataFrame(zip_odds_rows).sort_values("公式オッズ")
+                    report_files["公式3連単オッズ一覧.csv"] = zip_odds_df.to_csv(index=False).encode("utf-8-sig")
+                    zip_realistic_odds_df = zip_odds_df[
+                        zip_odds_df["公式オッズ"].between(100, 300, inclusive="both")
+                    ].copy()
+                    report_files["公式オッズ100-300倍.csv"] = zip_realistic_odds_df.to_csv(index=False).encode("utf-8-sig")
                 if report_files:
                     zip_buffer = io.BytesIO()
                     with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as report_zip:
