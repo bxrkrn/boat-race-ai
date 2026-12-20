@@ -793,14 +793,26 @@ def main():
 
 
     def make_condition_technique_stats(history):
-        """会場・コース・風速帯・波高帯ごとの1着決まり手を集計。"""
+        """会場・コース・風速帯・波高帯ごとの1着決まり手と出走数を集計。"""
         if history.empty:
             return pd.DataFrame()
-        winners = history[history["着順"] == 1].copy()
+        required = ["レース場", "本番コース", "風速", "波高", "着順", "決まり手"]
+        if any(column not in history.columns for column in required):
+            return pd.DataFrame()
+        rows = history.copy()
+        rows["本番コース"] = pd.to_numeric(rows["本番コース"], errors="coerce")
+        rows["着順"] = pd.to_numeric(rows["着順"], errors="coerce")
+        rows = rows[rows["本番コース"].between(1, 6)].copy()
+        if rows.empty:
+            return pd.DataFrame()
+        rows["風速帯"] = rows["風速"].apply(wind_band)
+        rows["波高帯"] = rows["波高"].apply(wave_band)
+        start_counts = rows.groupby(
+            ["レース場", "本番コース", "風速帯", "波高帯"], dropna=False
+        ).size().rename("条件内出走数").reset_index()
+        winners = rows[rows["着順"] == 1].copy()
         if winners.empty:
             return pd.DataFrame()
-        winners["風速帯"] = winners["風速"].apply(wind_band)
-        winners["波高帯"] = winners["波高"].apply(wave_band)
         winners["攻め分類"] = winners["決まり手"].map(
             lambda value: "逃げ" if value == "逃げ" else (
                 "差し" if value == "差し" else (
@@ -816,7 +828,12 @@ def main():
             if label not in grouped.columns:
                 grouped[label] = 0
             grouped[f"{label}率(%)"] = grouped[label] / grouped["条件内1着数"] * 100
-        return grouped.reset_index().round(2)
+        result = grouped.reset_index().merge(
+            start_counts,
+            on=["レース場", "本番コース", "風速帯", "波高帯"],
+            how="left",
+        )
+        return result.round(2)
 
 
     def make_condition_course_stats(history):
@@ -5292,14 +5309,26 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         st.markdown("**この会場・気象条件での過去4コース攻め傾向**")
                         if not exact_four.empty:
                             hist_four_row = exact_four.iloc[0]
+                            technique_starts = int(hist_four_row.get("条件内出走数", 0))
                             st.write(
                                 f"風速帯：{current_wind_band}／波高帯：{current_wave_band}／"
-                                f"条件内1着数：{int(hist_four_row['条件内1着数'])}件"
+                                f"条件内出走数：{technique_starts}艇分／1着数：{int(hist_four_row['条件内1着数'])}件"
                             )
                             st.write(
                                 f"まくり系 {hist_four_row.get('まくり系率(%)', 0):.1f}%・"
                                 f"差し {hist_four_row.get('差し率(%)', 0):.1f}%"
                             )
+                            if technique_starts < 20:
+                                technique_confidence = "低（参考程度）"
+                                technique_note = "同条件の出走データが20艇分未満。決まり手の割合は大きく変動する可能性があるよ。"
+                            elif technique_starts < 50:
+                                technique_confidence = "中（傾向の目安）"
+                                technique_note = "同条件の出走データは20〜49艇分。傾向の目安として見てね。"
+                            else:
+                                technique_confidence = "比較的高め"
+                                technique_note = "同条件の出走データが50艇分以上。ただし将来の結果を保証するものではないよ。"
+                            st.write(f"決まり手傾向のデータ信頼度：{technique_confidence}")
+                            st.caption(technique_note)
                         elif not historical_four.empty:
                             st.info("同じ風速・波高の組み合わせはデータ不足。会場の4コース全条件を参考表示するよ。")
                             display_cols = ["風速帯", "波高帯", "条件内1着数", "まくり系率(%)", "差し率(%)"]
