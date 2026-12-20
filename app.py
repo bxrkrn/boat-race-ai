@@ -2619,6 +2619,16 @@ def main():
                 st.caption(f"公式オッズ100〜300倍の条件に合った候補：{realistic_candidate_count}通り／選出：{realistic_selected_count}点（最大5点）")
                 if 0 < realistic_candidate_count < 5:
                     st.warning(f"条件に合う候補が{realistic_candidate_count}通りしかないため、今回は{realistic_candidate_count}点だけ表示しているよ。5点に水増しはしていないよ。")
+                # 予想作成ボタンを押した処理の外でも参照できるよう、保存済みの理由データを読み込む。
+                combo_reasons = st.session_state.get("last_combo_reasons", {})
+                combo_strengths = st.session_state.get("last_combo_strengths", {})
+                combo_risks = st.session_state.get("last_combo_risks", {})
+                if not isinstance(combo_reasons, dict):
+                    combo_reasons = {}
+                if not isinstance(combo_strengths, dict):
+                    combo_strengths = {}
+                if not isinstance(combo_risks, dict):
+                    combo_risks = {}
                 if summary_realistic_big:
                     realistic_rows = []
                     for realistic_index, realistic_bet in enumerate(summary_realistic_big, start=1):
