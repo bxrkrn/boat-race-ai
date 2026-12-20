@@ -2980,6 +2980,30 @@ def main():
                 # 取得済みの公式オッズ一覧と100〜300倍の候補一覧もZIPに同梱する。
                 zip_official_odds = st.session_state.get("last_official_trifecta_odds", {})
                 zip_odds_rows = []
+                zip_score_map = {}
+                for zip_item in st.session_state.get("last_all", []):
+                    if isinstance(zip_item, (list, tuple)) and len(zip_item) >= 2 and isinstance(zip_item[0], (list, tuple)) and len(zip_item[0]) == 3:
+                        try:
+                            zip_score_map[tuple(int(value) for value in zip_item[0])] = float(zip_item[1])
+                        except (TypeError, ValueError, OverflowError):
+                            continue
+                zip_score_order = sorted(zip_score_map.items(), key=lambda item: item[1], reverse=True)
+                zip_score_rank_map = {ticket: rank for rank, (ticket, _) in enumerate(zip_score_order, start=1)}
+                zip_category_maps = {}
+                for zip_category_name, zip_session_key in [
+                    ("本命", "last_main"),
+                    ("穴狙い", "last_upset"),
+                    ("大穴", "last_big_upset"),
+                    ("現実的な大穴", "last_realistic_big_upset"),
+                    ("現実的な大穴・追加候補", "last_realistic_big_alternatives"),
+                ]:
+                    zip_category_maps[zip_category_name] = {
+                        tuple(int(value) for value in item[0])
+                        for item in st.session_state.get(zip_session_key, [])
+                        if isinstance(item, (list, tuple)) and len(item) >= 2 and isinstance(item[0], (list, tuple)) and len(item[0]) == 3
+                    }
+                zip_reason_map = st.session_state.get("last_combo_reasons", {})
+                zip_risk_map = st.session_state.get("last_combo_risks", {})
                 if isinstance(zip_official_odds, dict):
                     for zip_ticket, zip_odds_value in zip_official_odds.items():
                         if not isinstance(zip_ticket, (list, tuple)) or len(zip_ticket) != 3:
@@ -2988,10 +3012,32 @@ def main():
                             zip_odds_number = float(zip_odds_value)
                             if not np.isfinite(zip_odds_number) or zip_odds_number <= 0:
                                 continue
+                            zip_ticket_key = tuple(int(value) for value in zip_ticket)
+                            zip_ticket_text = "-".join(str(value) for value in zip_ticket_key)
+                            zip_ticket_category = next(
+                                (category for category, ticket_set in zip_category_maps.items() if zip_ticket_key in ticket_set),
+                                "その他",
+                            )
+                            zip_reference_score = zip_score_map.get(zip_ticket_key, np.nan)
                             zip_odds_rows.append({
-                                "3連単": "-".join(str(int(boat)) for boat in zip_ticket),
+                                "1着艇": zip_ticket_key[0],
+                                "2着艇": zip_ticket_key[1],
+                                "3着艇": zip_ticket_key[2],
+                                "3連単": zip_ticket_text,
+                                "予想区分": zip_ticket_category,
+                                "参考スコア": round(zip_reference_score, 4) if np.isfinite(zip_reference_score) else None,
+                                "予想内順位": zip_score_rank_map.get(zip_ticket_key),
+                                "評価の根拠": " / ".join(zip_reason_map.get(zip_ticket_text, [])[:3]) if isinstance(zip_reason_map, dict) else "",
+                                "注意材料": " / ".join(zip_risk_map.get(zip_ticket_text, [])[:3]) if isinstance(zip_risk_map, dict) else "",
                                 "公式オッズ": zip_odds_number,
-                                "オッズ帯": "100〜300倍" if 100 <= zip_odds_number <= 300 else "対象外",
+                                "オッズ帯": (
+                                    "100〜150倍" if 100 <= zip_odds_number < 150 else
+                                    "150〜200倍" if 150 <= zip_odds_number < 200 else
+                                    "200〜250倍" if 200 <= zip_odds_number < 250 else
+                                    "250〜300倍" if 250 <= zip_odds_number <= 300 else
+                                    "300倍超" if zip_odds_number > 300 else
+                                    "100倍未満"
+                                ),
                             })
                         except (TypeError, ValueError, OverflowError):
                             continue
