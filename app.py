@@ -5198,6 +5198,33 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         four_st = safe_float(four.iloc[0].get("展示ST")) if not four.empty else np.nan
                         three_time = safe_float(three_row.get("展示タイム"))
                         three_motor = safe_float(three_row.get("モーター2連対率"))
+                        three_history_rows = ranking[
+                            pd.to_numeric(ranking.get("進入コース"), errors="coerce") == 3
+                        ] if "進入コース" in ranking.columns else pd.DataFrame()
+                        three_history_starts = (
+                            safe_float(three_history_rows.iloc[0].get("過去同コース出走数"))
+                            if not three_history_rows.empty else np.nan
+                        )
+                        three_history_avg_st = (
+                            safe_float(three_history_rows.iloc[0].get("過去同コース平均ST"))
+                            if not three_history_rows.empty else np.nan
+                        )
+                        three_history_st_variation = (
+                            safe_float(three_history_rows.iloc[0].get("過去同コースSTばらつき"))
+                            if not three_history_rows.empty else np.nan
+                        )
+                        three_history_stable = (
+                            pd.notna(three_history_starts) and three_history_starts >= 10
+                            and pd.notna(three_history_avg_st) and three_history_avg_st <= 0.17
+                            and pd.notna(three_history_st_variation) and three_history_st_variation <= 0.04
+                        )
+                        three_history_unstable = (
+                            pd.notna(three_history_starts) and three_history_starts >= 10
+                            and (
+                                (pd.notna(three_history_avg_st) and three_history_avg_st >= 0.20)
+                                or (pd.notna(three_history_st_variation) and three_history_st_variation >= 0.08)
+                            )
+                        )
                         four_motor_for_wall = safe_float(four.iloc[0].get("モーター2連対率")) if not four.empty else np.nan
                         time_advantage = (
                             pd.notna(three_time) and pd.notna(four.iloc[0].get("展示タイム"))
@@ -5208,11 +5235,13 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             pd.notna(three_avg_st) and three_avg_st <= 0.16,
                             time_advantage,
                             pd.notna(three_motor) and three_motor >= 40,
+                            three_history_stable,
                         ])
                         weak_points = sum([
                             pd.notna(three_st) and pd.notna(four_st) and four_st <= three_st - 0.02,
                             pd.notna(three_avg_st) and three_avg_st >= 0.19,
                             pd.notna(three_motor) and pd.notna(four_motor_for_wall) and three_motor <= four_motor_for_wall - 10,
+                            three_history_unstable,
                         ])
                         if pd.notna(three_st) and pd.notna(four_st):
                             if wall_points >= 2 and weak_points == 0:
@@ -5233,6 +5262,9 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             f"平均ST {three_avg_st if pd.notna(three_avg_st) else '未取得'}／"
                             f"展示タイム {three_time if pd.notna(three_time) else '未取得'}／"
                             f"モーター2連対率 {three_motor if pd.notna(three_motor) else '未取得'}%）。"
+                            f"本人の過去3コースSTは{int(three_history_starts) if pd.notna(three_history_starts) else '未取得'}走、"
+                            f"平均ST {three_history_avg_st if pd.notna(three_history_avg_st) else '未取得'}、"
+                            f"STばらつき {three_history_st_variation if pd.notna(three_history_st_variation) else '未取得'}。"
                             f"{wall_reason}。壁の成立を直接予測するものではなく、参考材料数は強弱各{wall_points}/{weak_points}点だよ。"
                         )
                     if not four.empty:
