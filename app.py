@@ -2156,6 +2156,59 @@ def main():
                     st.error("予想の計算中に問題が起きたよ。入力データを確認して、もう一度試してね。")
                     st.caption(f"詳しい原因：{error}")
                 else:
+                    # 通常の穴狙いよりさらに評価スコアが低い、別枠の大穴候補を5点選ぶ。
+                    big_upset = []
+                    ranking_for_big = ranking.sort_values("評価スコア", ascending=False) if "評価スコア" in ranking.columns else ranking
+                    boat_rank_map = {}
+                    if "枠番" in ranking_for_big.columns:
+                        for rank_index, (_, rank_row) in enumerate(ranking_for_big.iterrows(), start=1):
+                            try:
+                                boat_rank_map[int(rank_row["枠番"])] = rank_index
+                            except (TypeError, ValueError, OverflowError):
+                                continue
+                    normal_ticket_keys = {
+                        tuple(int(value) for value in bet[0])
+                        for bet_list in [main, upset]
+                        for bet in bet_list
+                        if isinstance(bet, (list, tuple)) and len(bet) >= 2
+                        and isinstance(bet[0], (list, tuple)) and len(bet[0]) == 3
+                    }
+                    big_pool = []
+                    for candidate in all_combos:
+                        if not isinstance(candidate, (list, tuple)) or len(candidate) < 2:
+                            continue
+                        ticket = candidate[0]
+                        if not isinstance(ticket, (list, tuple)) or len(ticket) != 3:
+                            continue
+                        try:
+                            ticket_key = tuple(int(value) for value in ticket)
+                            score_value = float(candidate[1])
+                        except (TypeError, ValueError, OverflowError):
+                            continue
+                        if len(set(ticket_key)) != 3 or not all(1 <= boat <= 6 for boat in ticket_key):
+                            continue
+                        if ticket_key in normal_ticket_keys or not np.isfinite(score_value):
+                            continue
+                        ranks = [boat_rank_map.get(boat, 6) for boat in ticket_key]
+                        if ranks[0] >= 3 and sum(rank >= 4 for rank in ranks) >= 2:
+                            big_pool.append((ticket_key, score_value))
+                    big_pool.sort(key=lambda item: item[1])
+                    used_big_first = set()
+                    for ticket_key, score_value in big_pool:
+                        if ticket_key[0] not in used_big_first:
+                            big_upset.append((ticket_key, score_value))
+                            used_big_first.add(ticket_key[0])
+                        if len(big_upset) >= 5:
+                            break
+                    if len(big_upset) < 5:
+                        selected_big = {tuple(item[0]) for item in big_upset}
+                        for ticket_key, score_value in big_pool:
+                            if ticket_key not in selected_big:
+                                big_upset.append((ticket_key, score_value))
+                                selected_big.add(ticket_key)
+                            if len(big_upset) >= 5:
+                                break
+                    st.session_state["last_big_upset"] = big_upset
                     st.session_state["last_combo_reasons"] = combo_reasons
                     st.session_state["last_combo_strengths"] = combo_strengths
                     st.session_state["last_combo_risks"] = combo_risks
@@ -2196,6 +2249,7 @@ def main():
                 summary_ranking = ranking.sort_values("評価スコア", ascending=False) if "評価スコア" in ranking.columns else ranking
                 summary_main = st.session_state.get("last_main", [])
                 summary_upset = st.session_state.get("last_upset", [])
+                summary_big_upset = st.session_state.get("last_big_upset", [])
                 summary_cols = st.columns(3)
                 if not summary_ranking.empty:
                     summary_top = summary_ranking.iloc[0]
@@ -2227,6 +2281,16 @@ def main():
                 with summary_right:
                     st.write("**穴狙いの先頭候補**")
                     st.write(summary_ticket_text(summary_upset))
+                st.markdown("**大穴予想（別枠5点）**")
+                if summary_big_upset:
+                    big_rows = []
+                    for big_index, big_bet in enumerate(summary_big_upset, start=1):
+                        big_ticket = "-".join(str(int(boat)) for boat in big_bet[0])
+                        big_rows.append({"順位": big_index, "3連単": big_ticket, "参考スコア": round(float(big_bet[1]), 3)})
+                    st.dataframe(pd.DataFrame(big_rows), use_container_width=True, hide_index=True)
+                    st.caption("総合評価3位以下の艇を1着候補に含み、評価順位4位以下の艇が2艇以上絡む組み合わせから選んでいるよ。")
+                else:
+                    st.info("今回のデータでは条件に合う大穴候補を5点そろえられなかったよ。")
                 st.caption("参考スコアは今回の候補内で比較するための評価値で、的中確率やオッズ・払戻金を示すものではないよ。")
 
                 # 総合評価1位の艇について、取得できている数値から評価の根拠を短く整理する。
@@ -2395,6 +2459,7 @@ def main():
                 for bet_type, bet_list in [
                     ("本命", st.session_state.get("last_main", [])),
                     ("穴狙い", st.session_state.get("last_upset", [])),
+                    ("大穴", st.session_state.get("last_big_upset", [])),
                 ]:
                     for bet in bet_list:
                         if isinstance(bet, (list, tuple)) and len(bet) >= 2:
@@ -2416,7 +2481,7 @@ def main():
                     )
                     # スマホのメモや共有先でも読みやすいテキスト形式で買い目を保存。
                     ticket_text_lines = [f"{selected_label} 3連単予想", f"作成日時：{datetime.now().strftime('%Y-%m-%d %H:%M')}", ""]
-                    for ticket_type in ["本命", "穴狙い"]:
+                    for ticket_type in ["本命", "穴狙い", "大穴"]:
                         ticket_text_lines.append(f"【{ticket_type}】")
                         ticket_rows = [row for row in export_bets if row["区分"] == ticket_type]
                         if ticket_rows:
@@ -2466,6 +2531,12 @@ def main():
                     if isinstance(item, (list, tuple)) and len(item) >= 2
                     and isinstance(item[0], (list, tuple)) and len(item[0]) == 3
                 }
+                big_upset_ticket_keys = {
+                    tuple(int(value) for value in item[0])
+                    for item in st.session_state.get("last_big_upset", [])
+                    if isinstance(item, (list, tuple)) and len(item) >= 2
+                    and isinstance(item[0], (list, tuple)) and len(item[0]) == 3
+                }
                 for item in st.session_state.get("last_all", []):
                     if not isinstance(item, (list, tuple)) or len(item) < 2:
                         continue
@@ -2480,7 +2551,9 @@ def main():
                     if len(set(ticket_key)) != 3 or not all(1 <= boat <= 6 for boat in ticket_key):
                         continue
                     ticket_label = "-".join(map(str, ticket_key))
-                    if ticket_key in main_ticket_keys and ticket_key in upset_ticket_keys:
+                    if ticket_key in big_upset_ticket_keys:
+                        category = "大穴"
+                    elif ticket_key in main_ticket_keys and ticket_key in upset_ticket_keys:
                         category = "本命・穴狙い重複"
                     elif ticket_key in main_ticket_keys:
                         category = "本命"
