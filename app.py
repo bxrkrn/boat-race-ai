@@ -3734,7 +3734,11 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
 
                 # 風・波と進入コースをランキング付近にまとめて表示する。
                 st.markdown("#### レース条件の確認")
-                condition_row = ranking.iloc[0] if not ranking.empty else pd.Series(dtype=object)
+                # 直前情報欄で取得した公式データを、予想画面の大きな天候表示にも使う。
+                # ranking は予想計算時点のデータなので、公式取得後の race_df を優先する。
+                condition_row = race_df.iloc[0] if not race_df.empty else (
+                    ranking.iloc[0] if not ranking.empty else pd.Series(dtype=object)
+                )
                 condition_metrics = st.columns(4)
                 wind_speed_value = num(condition_row.get("風速"), np.nan)
                 wind_direction_value = condition_row.get("風向番号")
