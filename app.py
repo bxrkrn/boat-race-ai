@@ -5487,6 +5487,7 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             int(all_course_condition["出走数"].max())
                             if not all_course_condition.empty else 0
                         )
+                        wind_only_max = 0
                         if exact_sample_max < 20:
                             required_wind_columns = ["レース場", "本番コース", "風速", "着順"]
                             if all(column in history_df.columns for column in required_wind_columns):
@@ -5504,6 +5505,7 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                     & wind_only_rows["本番コース"].between(1, 6)
                                 ].copy()
                                 if not wind_only_rows.empty:
+                                    wind_only_max = int(wind_only_rows.groupby("本番コース").size().max())
                                     wind_only_view = wind_only_rows.groupby("本番コース").agg(
                                         風速条件出走数=("着順", "size"),
                                         風速条件1着数=("着順", lambda values: int((values == 1).sum())),
@@ -5532,6 +5534,53 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                     )
                                 else:
                                     st.info("同じ風速帯だけに広げても、比較できる過去データがまだないよ。")
+
+                        # 風速帯だけでもデータが少ない場合は、同じ波高帯のデータを別枠で補助表示する。
+                        if exact_sample_max < 20 and wind_only_max < 20:
+                            required_wave_columns = ["レース場", "本番コース", "波高", "着順"]
+                            if all(column in history_df.columns for column in required_wave_columns):
+                                wave_only_rows = history_df.copy()
+                                wave_only_rows["本番コース"] = pd.to_numeric(
+                                    wave_only_rows["本番コース"], errors="coerce"
+                                )
+                                wave_only_rows["着順"] = pd.to_numeric(
+                                    wave_only_rows["着順"], errors="coerce"
+                                )
+                                wave_only_rows["波高帯"] = wave_only_rows["波高"].apply(wave_band)
+                                wave_only_rows = wave_only_rows[
+                                    (wave_only_rows["レース場"].astype(str) == current_venue)
+                                    & (wave_only_rows["波高帯"] == current_wave_band)
+                                    & wave_only_rows["本番コース"].between(1, 6)
+                                ].copy()
+                                if not wave_only_rows.empty:
+                                    wave_only_view = wave_only_rows.groupby("本番コース").agg(
+                                        波高条件出走数=("着順", "size"),
+                                        波高条件1着数=("着順", lambda values: int((values == 1).sum())),
+                                    ).reset_index()
+                                    wave_only_view["波高条件1着率(%)"] = (
+                                        wave_only_view["波高条件1着数"]
+                                        / wave_only_view["波高条件出走数"] * 100
+                                    ).round(1)
+                                    wave_only_view["データ信頼度"] = wave_only_view["波高条件出走数"].apply(
+                                        lambda count: "低" if count < 20 else (
+                                            "中" if count < 50 else "比較的高め"
+                                        )
+                                    )
+                                    wave_only_view = wave_only_view.rename(
+                                        columns={"本番コース": "コース"}
+                                    )
+                                    st.markdown("**補助データ：同じ会場・波高帯（風速は問わない）**")
+                                    st.dataframe(
+                                        wave_only_view.sort_values("コース"),
+                                        use_container_width=True,
+                                        hide_index=True
+                                    )
+                                    st.caption(
+                                        "風速帯を限定しない広めの条件。上の同じ風・波、同じ風速帯の表とは別集計で、"
+                                        "サンプル数を増やすための参考値だよ。"
+                                    )
+                                else:
+                                    st.info("同じ波高帯だけに広げても、比較できる過去データがまだないよ。")
 
                     st.caption(
                         "展示ST・展示タイム・平均ST・モーター成績による簡易チェック。実際の壁や行き足・伸び足を直接測定したものではなく、"
