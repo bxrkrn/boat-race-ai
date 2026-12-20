@@ -3467,6 +3467,23 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                     "過去同コースSTばらつき", "ST有効回数", "スタート評価補正",
                 ]
                 st.dataframe(ranking[ranking_cols].round(3), use_container_width=True, hide_index=True)
+
+                # 着順ごとの評価を分けて表示し、1着向き・2着向き・3着向きの艇を見分けやすくする。
+                st.markdown("#### 着順別の得意候補")
+                role_views = st.columns(3)
+                role_definitions = [
+                    ("1着候補", "1着評価"),
+                    ("2着候補", "2着評価"),
+                    ("3着候補", "3着評価"),
+                ]
+                for role_column, (role_title, role_score_column) in zip(role_views, role_definitions):
+                    with role_column:
+                        st.markdown(f"**{role_title}**")
+                        role_table = ranking.sort_values(role_score_column, ascending=False).head(3)
+                        role_display = role_table[["枠番", "選手名", role_score_column]].copy()
+                        role_display = role_display.rename(columns={role_score_column: "着順別評価"})
+                        st.dataframe(role_display.round(3), use_container_width=True, hide_index=True)
+                st.caption("着順別評価は今回の出走データから計算した相対的な参考値だよ。実際の着順や的中確率を保証するものではないよ。")
                 if len(ranking) >= 2:
                     top_score = num(ranking.iloc[0].get("評価スコア"), 0)
                     second_score = num(ranking.iloc[1].get("評価スコア"), 0)
