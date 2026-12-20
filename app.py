@@ -2062,6 +2062,17 @@ def main():
             st.info("本日のレース情報がまだ取得できていないよ。過去データの選手分析・会場分析・データ確認は、上のタブから見られるよ。")
         else:
             st.subheader("予想するレース")
+            refresh_col, refresh_note_col = st.columns([1, 2])
+            with refresh_col:
+                if st.button("🔄 展示・出走データを最新に更新", use_container_width=True, key="refresh_today_exhibition_data"):
+                    get_json.clear()
+                    st.session_state["today_data_refresh_requested_at"] = datetime.now(ZoneInfo("Asia/Tokyo"))
+                    st.rerun()
+            with refresh_note_col:
+                st.caption("展示タイム・展示ST・進入コース・気象情報を取り直すよ。過去データは再取得しないよ。")
+            refreshed_at = st.session_state.get("today_data_refresh_requested_at")
+            if refreshed_at is not None:
+                st.caption(f"手動更新を実行済み：{refreshed_at.strftime('%H:%M:%S')}（日本時間）。API側に未公開の情報は、公開後に再更新してね。")
             race_options = (
                 today_df[["場番号", "レース場", "レース"]]
                 .drop_duplicates()
