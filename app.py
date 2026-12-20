@@ -3510,6 +3510,28 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         st.caption("展示STを取得できていないよ。")
                 st.caption("展示タイムは小さいほど速く、展示STは数値が小さいほど早いスタートを示すよ。展示STだけで本番のスタートを断定せず、F持ちや過去のST傾向も合わせて確認してね。")
 
+                # 展示タイムと展示STの両方を順位化し、展示全体の比較目安を表示する。
+                st.markdown("**展示総合バランス（タイム＋ST）**")
+                exhibition_balance = ranking.copy()
+                exhibition_balance["_展示タイム数値"] = pd.to_numeric(exhibition_balance["展示タイム"], errors="coerce")
+                exhibition_balance["_展示ST数値"] = pd.to_numeric(exhibition_balance["展示ST"], errors="coerce")
+                exhibition_balance["_タイム順位"] = exhibition_balance["_展示タイム数値"].rank(ascending=True, method="min")
+                exhibition_balance["_ST順位"] = exhibition_balance["_展示ST数値"].rank(ascending=True, method="min")
+                exhibition_balance["_展示総合順位"] = exhibition_balance[["_タイム順位", "_ST順位"]].mean(axis=1, skipna=False)
+                exhibition_balance = exhibition_balance.dropna(subset=["_展示総合順位"]).sort_values("_展示総合順位").head(6)
+                if not exhibition_balance.empty:
+                    exhibition_balance_view = exhibition_balance[["枠番", "選手名", "_展示タイム数値", "_展示ST数値", "_タイム順位", "_ST順位", "_展示総合順位"]].rename(columns={
+                        "_展示タイム数値": "展示タイム",
+                        "_展示ST数値": "展示ST",
+                        "_タイム順位": "タイム順位",
+                        "_ST順位": "ST順位",
+                        "_展示総合順位": "展示総合順位（平均）",
+                    })
+                    st.dataframe(exhibition_balance_view.round(3), use_container_width=True, hide_index=True)
+                else:
+                    st.caption("展示タイムと展示STの両方がそろった艇がないため、総合比較できないよ。")
+                st.caption("展示タイム順位と展示ST順位の平均で並べた参考指標だよ。両方のデータがある艇だけを比較し、予想の的中確率や本番の順位を示すものではないよ。")
+
                 # 風・波と進入コースをランキング付近にまとめて表示する。
                 st.markdown("#### レース条件の確認")
                 condition_row = ranking.iloc[0] if not ranking.empty else pd.Series(dtype=object)
