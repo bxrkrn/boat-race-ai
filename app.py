@@ -5329,6 +5329,27 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                 technique_note = "同条件の出走データが50艇分以上。ただし将来の結果を保証するものではないよ。"
                             st.write(f"決まり手傾向のデータ信頼度：{technique_confidence}")
                             st.caption(technique_note)
+                            # 同会場の通常傾向と比べ、現在条件で決まり手の構成がどう違うかを表示
+                            venue_technique_baseline = venue_technique_stats[
+                                (venue_technique_stats["レース場"].astype(str) == current_venue)
+                                & (venue_technique_stats["本番コース"] == 4)
+                            ] if not venue_technique_stats.empty else pd.DataFrame()
+                            if not venue_technique_baseline.empty:
+                                baseline_item = venue_technique_baseline.iloc[0]
+                                st.markdown("**会場全体の4コース決まり手との比較**")
+                                for technique_label, rate_column in [
+                                    ("まくり系", "まくり系率(%)"),
+                                    ("差し", "差し率(%)"),
+                                ]:
+                                    condition_rate = num(hist_four_row.get(rate_column), np.nan)
+                                    baseline_rate = num(baseline_item.get(rate_column), np.nan)
+                                    if pd.notna(condition_rate) and pd.notna(baseline_rate):
+                                        diff = condition_rate - baseline_rate
+                                        tendency = "多い" if diff > 0 else ("少ない" if diff < 0 else "同程度")
+                                        st.write(
+                                            f"{technique_label}：条件別 {condition_rate:.1f}%／"
+                                            f"会場全体 {baseline_rate:.1f}%（{abs(diff):.1f}ポイント{tendency}）"
+                                        )
                         elif not historical_four.empty:
                             st.info("同じ風速・波高の組み合わせはデータ不足。会場の4コース全条件を参考表示するよ。")
                             display_cols = ["風速帯", "波高帯", "条件内1着数", "まくり系率(%)", "差し率(%)"]
