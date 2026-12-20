@@ -5413,6 +5413,47 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         else:
                             st.info("この会場の4コース過去成績はまだ不足しているよ。")
 
+                    # 同じ会場・風速帯・波高帯における全コースの1着率を比較
+                    if not condition_course_stats.empty:
+                        all_course_condition = condition_course_stats[
+                            (condition_course_stats["レース場"].astype(str) == current_venue)
+                            & (condition_course_stats["風速帯"] == current_wind_band)
+                            & (condition_course_stats["波高帯"] == current_wave_band)
+                        ].copy()
+                        if not all_course_condition.empty:
+                            all_course_baseline = venue_course_stats[
+                                venue_course_stats["レース場"].astype(str) == current_venue
+                            ][["本番コース", "1着率(%)"]].rename(
+                                columns={"1着率(%)": "会場全体1着率(%)"}
+                            ) if not venue_course_stats.empty else pd.DataFrame()
+                            all_course_view = all_course_condition.merge(
+                                all_course_baseline, on="本番コース", how="left"
+                            )
+                            all_course_view["会場平均との差(ポイント)"] = (
+                                all_course_view["1着率(%)"] - all_course_view["会場全体1着率(%)"]
+                            ).round(1)
+                            all_course_view["データ信頼度"] = all_course_view["出走数"].apply(
+                                lambda count: "低" if count < 20 else ("中" if count < 50 else "比較的高め")
+                            )
+                            all_course_view = all_course_view.rename(columns={
+                                "本番コース": "コース",
+                                "出走数": "同条件出走数",
+                                "1着数": "同条件1着数",
+                                "1着率(%)": "同条件1着率(%)",
+                            })
+                            st.markdown("**同じ会場・風・波での全コース1着率比較**")
+                            st.dataframe(
+                                all_course_view[[
+                                    "コース", "同条件出走数", "同条件1着数",
+                                    "同条件1着率(%)", "会場全体1着率(%)",
+                                    "会場平均との差(ポイント)", "データ信頼度"
+                                ]].sort_values("コース"),
+                                use_container_width=True, hide_index=True
+                            )
+                            st.caption(
+                                "同じ条件の過去データを全コースで比較。出走数が少ないコースは信頼度が低いため、順位だけで判断しないでね。"
+                            )
+
                     st.caption(
                         "展示ST・展示タイム・平均ST・モーター成績による簡易チェック。実際の壁や行き足・伸び足を直接測定したものではなく、"
                         "過去の条件別傾向もサンプル数が少ない場合は参考程度にしてね。"
