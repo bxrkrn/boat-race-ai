@@ -5252,11 +5252,32 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         attack_label = "攻め気配が強め" if attack_points >= 2 else (
                             "中間評価" if attack_points == 1 else "強い材料は未確認"
                         )
+                        four_history_rows = ranking[
+                            pd.to_numeric(ranking.get("進入コース"), errors="coerce") == 4
+                        ] if "進入コース" in ranking.columns else pd.DataFrame()
+                        four_history_starts = (
+                            safe_float(four_history_rows.iloc[0].get("過去同コース出走数"))
+                            if not four_history_rows.empty else np.nan
+                        )
+                        four_history_win_rate = (
+                            safe_float(four_history_rows.iloc[0].get("過去同コース1着率(%)"))
+                            if not four_history_rows.empty else np.nan
+                        )
+                        history_text = (
+                            f"／本人の過去4コース成績 {int(four_history_starts)}走・1着率{four_history_win_rate:.1f}%"
+                            if pd.notna(four_history_starts) and pd.notna(four_history_win_rate)
+                            else "／本人の過去4コース成績は未取得"
+                        )
+                        history_confidence = (
+                            "（参考件数は少なめ）" if pd.notna(four_history_starts) and four_history_starts < 10
+                            else "（一定の出走数あり）" if pd.notna(four_history_starts) else ""
+                        )
                         st.write(
                             f"**4コース {four_row['選手名']}：{attack_label}**"
                             f"（展示タイム順位 {time_rank if time_rank is not None else '未取得'}位／"
                             f"展示ST順位 {st_rank if st_rank is not None else '未取得'}位／"
-                            f"モーター2連対率 {four_motor if pd.notna(four_motor) else '未取得'}%）。"
+                            f"モーター2連対率 {four_motor if pd.notna(four_motor) else '未取得'}%）"
+                            f"{history_text}{history_confidence}。"
                         )
 
                         # 4カドが攻めた場合の外隣（5・6コース）の連動候補を評価
