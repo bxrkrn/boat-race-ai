@@ -2320,15 +2320,33 @@ def main():
                             ):
                                 realistic_pool.append((ticket_key, score_value, float(odds_value)))
                         realistic_pool.sort(key=lambda item: item[1], reverse=True)
+                        # 100〜300倍の範囲を偏らず狙えるよう、オッズ帯ごとに高評価候補を先に確保する。
                         used_first_boats = set()
-                        for ticket_key, score_value, odds_value in realistic_pool:
-                            if ticket_key[0] not in used_first_boats:
-                                realistic_big_upset.append((ticket_key, score_value, odds_value))
-                                used_first_boats.add(ticket_key[0])
+                        selected_realistic = set()
+                        odds_bands = [(100, 150), (150, 200), (200, 250), (250, 300.000001)]
+                        for band_low, band_high in odds_bands:
+                            band_candidates = [
+                                item for item in realistic_pool
+                                if band_low <= item[2] < band_high
+                            ]
+                            for ticket_key, score_value, odds_value in band_candidates:
+                                if ticket_key[0] not in used_first_boats:
+                                    realistic_big_upset.append((ticket_key, score_value, odds_value))
+                                    selected_realistic.add(ticket_key)
+                                    used_first_boats.add(ticket_key[0])
+                                    break
                             if len(realistic_big_upset) >= 5:
                                 break
+                        # 5点に届かない場合は、まず1着艇の重複を避けて補い、最後に全候補から補完する。
                         if len(realistic_big_upset) < 5:
-                            selected_realistic = {tuple(item[0]) for item in realistic_big_upset}
+                            for ticket_key, score_value, odds_value in realistic_pool:
+                                if ticket_key not in selected_realistic and ticket_key[0] not in used_first_boats:
+                                    realistic_big_upset.append((ticket_key, score_value, odds_value))
+                                    selected_realistic.add(ticket_key)
+                                    used_first_boats.add(ticket_key[0])
+                                if len(realistic_big_upset) >= 5:
+                                    break
+                        if len(realistic_big_upset) < 5:
                             for ticket_key, score_value, odds_value in realistic_pool:
                                 if ticket_key not in selected_realistic:
                                     realistic_big_upset.append((ticket_key, score_value, odds_value))
