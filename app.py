@@ -2306,6 +2306,22 @@ def main():
                     missing_ex = int((ranking["展示タイム"].isna() | ranking["展示ST"].isna()).sum())
                     if missing_ex:
                         final_checks.append(f"展示タイムまたは展示STが未取得の艇：{missing_ex}艇")
+                # 予想の土台になる選手・モーター情報の欠損も確認する。
+                core_data_columns = ["全国勝率", "当地勝率", "モーター2連対率", "平均ST"]
+                available_core_columns = [column for column in core_data_columns if column in ranking.columns]
+                if available_core_columns:
+                    missing_core_mask = ranking[available_core_columns].apply(
+                        lambda column: pd.to_numeric(column, errors="coerce").isna()
+                    ).any(axis=1)
+                    missing_core_count = int(missing_core_mask.sum())
+                    if missing_core_count:
+                        missing_core_boats = [
+                            f"{int(pd.to_numeric(pd.Series([row.get('枠番')]), errors='coerce').fillna(0).iloc[0])}号艇"
+                            for _, row in ranking.loc[missing_core_mask].iterrows()
+                        ]
+                        final_checks.append(
+                            "選手・モーターの基本データ不足：" + "・".join(missing_core_boats)
+                        )
                 if {"枠番", "進入コース"}.issubset(ranking.columns):
                     frame_num = pd.to_numeric(ranking["枠番"], errors="coerce")
                     course_num = pd.to_numeric(ranking["進入コース"], errors="coerce")
