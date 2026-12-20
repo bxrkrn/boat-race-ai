@@ -2428,11 +2428,16 @@ def main():
                 if summary_realistic_big:
                     realistic_rows = []
                     for realistic_index, realistic_bet in enumerate(summary_realistic_big, start=1):
+                        realistic_ticket = tuple(int(boat) for boat in realistic_bet[0])
+                        realistic_ticket_label = "-".join(str(boat) for boat in realistic_ticket)
                         realistic_rows.append({
                             "順位": realistic_index,
-                            "3連単": "-".join(str(int(boat)) for boat in realistic_bet[0]),
+                            "3連単": realistic_ticket_label,
                             "公式オッズ": f"{float(realistic_bet[2]):.1f}倍",
                             "参考スコア": round(float(realistic_bet[1]), 3),
+                            "評価の根拠": " / ".join(combo_reasons.get(realistic_ticket_label, [])[:4]) or "各着順の評価スコアをもとに選出",
+                            "プラス材料": " / ".join(combo_strengths.get(realistic_ticket_label, [])[:3]) or "目立ったプラス材料なし",
+                            "注意材料": " / ".join(combo_risks.get(realistic_ticket_label, [])[:3]) or "目立った注意材料なし",
                         })
                     st.dataframe(pd.DataFrame(realistic_rows), use_container_width=True, hide_index=True)
                     st.caption("公式サイトから取得できたオッズが100〜300倍の候補だけを表示。候補内ではアプリの評価スコアが高い順だよ。")
