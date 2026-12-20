@@ -160,6 +160,58 @@ def main():
         }
 
 
+    @st.cache_data(ttl=45, show_spinner=False)
+    def fetch_official_trifecta_odds(date_text, stadium_number, race_number):
+        """公式サイトの3連単オッズを取得。取得できない場合は空辞書を返す。"""
+        try:
+            from bs4 import BeautifulSoup
+            date_value = pd.to_datetime(date_text).strftime("%Y%m%d")
+            venue_value = int(stadium_number)
+            race_value = int(race_number)
+            url = (
+                "https://www.boatrace.jp/owpc/pc/race/odds3t"
+                f"?hd={date_value}&jcd={venue_value:02d}&rno={race_value}"
+            )
+            response = requests.get(
+                url,
+                timeout=12,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; BoatRacePredictionApp/1.0)"},
+            )
+            response.raise_for_status()
+            soup = BeautifulSoup(response.text, "html.parser")
+            odds = {}
+            last_second_boat = {}
+            for table in soup.find_all("table"):
+                for row in table.find_all("tr"):
+                    cells = [cell.get_text(" ", strip=True) for cell in row.find_all(["th", "td"])]
+                    if len(cells) < 18:
+                        continue
+                    # 3連単オッズ表は1着艇ごとの6列ブロック（2着・3着・オッズ）。
+                    for first_boat in range(1, 7):
+                        offset = (first_boat - 1) * 3
+                        second_text = cells[offset].replace(" ", "")
+                        third_text = cells[offset + 1].replace(" ", "")
+                        odds_text = cells[offset + 2].replace(",", "").replace("倍", "").strip()
+                        if second_text.isdigit() and int(second_text) in range(1, 7):
+                            last_second_boat[first_boat] = int(second_text)
+                        elif second_text not in ["^", "同", ""]:
+                            continue
+                        second_boat = last_second_boat.get(first_boat)
+                        if second_boat is None or not third_text.isdigit():
+                            continue
+                        try:
+                            third_boat = int(third_text)
+                            odds_value = float(odds_text)
+                        except (TypeError, ValueError, OverflowError):
+                            continue
+                        combo = (first_boat, second_boat, third_boat)
+                        if len(set(combo)) == 3 and 1 <= third_boat <= 6 and np.isfinite(odds_value) and odds_value > 0:
+                            odds[combo] = odds_value
+            return odds
+        except Exception:
+            return {}
+
+
     def extract_today_rows():
         data = get_json(BASE_URL + "/today.json")
         if not data:
