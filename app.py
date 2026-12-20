@@ -2791,6 +2791,18 @@ def main():
                                     "参考スコア": bet[1],
                                     **({"公式オッズ": f"{float(bet[2]):.1f}倍"} if bet_type == "現実的な大穴" and len(bet) >= 3 else {}),
                                 })
+                # 現実的な大穴の次点候補も、CSV・テキスト保存に含める。
+                for bet in st.session_state.get("last_realistic_big_alternatives", []):
+                    if isinstance(bet, (list, tuple)) and len(bet) >= 3:
+                        ticket = bet[0]
+                        if isinstance(ticket, (list, tuple)) and len(ticket) == 3:
+                            export_bets.append({
+                                "レース": selected_label,
+                                "区分": "現実的な大穴・追加候補",
+                                "買い目": "-".join(str(boat) for boat in ticket),
+                                "参考スコア": bet[1],
+                                "公式オッズ": f"{float(bet[2]):.1f}倍",
+                            })
                 if export_bets:
                     st.download_button(
                         "📥 全種類の買い目をCSV保存",
@@ -2801,7 +2813,7 @@ def main():
                     )
                     # スマホのメモや共有先でも読みやすいテキスト形式で買い目を保存。
                     ticket_text_lines = [f"{selected_label} 3連単予想", f"作成日時：{datetime.now().strftime('%Y-%m-%d %H:%M')}", ""]
-                    for ticket_type in ["本命", "穴狙い", "大穴", "現実的な大穴"]:
+                    for ticket_type in ["本命", "穴狙い", "大穴", "現実的な大穴", "現実的な大穴・追加候補"]:
                         ticket_text_lines.append(f"【{ticket_type}】")
                         ticket_rows = [row for row in export_bets if row["区分"] == ticket_type]
                         if ticket_rows:
