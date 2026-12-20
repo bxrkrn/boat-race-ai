@@ -2089,6 +2089,17 @@ def main():
         
             st.markdown(f"### {selected['レース場']} {int(selected['レース'])}R")
             if not race_df.empty:
+                try:
+                    official_odds_date = pd.to_datetime(race_df.iloc[0].get("日付")).strftime("%Y%m%d")
+                    official_odds_venue = int(race_df.iloc[0].get("場番号"))
+                    official_odds_race = int(race_df.iloc[0].get("レース"))
+                    official_odds_url = (
+                        "https://www.boatrace.jp/owpc/pc/race/odds3t"
+                        f"?hd={official_odds_date}&jcd={official_odds_venue:02d}&rno={official_odds_race}"
+                    )
+                    st.link_button("🔗 公式サイトでこのレースの3連単オッズを確認", official_odds_url)
+                except (TypeError, ValueError, OverflowError):
+                    st.caption("公式オッズページのリンクを作成できなかったよ。")
                 # 選択中レースの展示・進入データが何艇分そろっているかをひと目で確認する。
                 time_count = int(race_df["展示タイム"].notna().sum())
                 exhibition_st_count = int(race_df["展示ST"].notna().sum())
