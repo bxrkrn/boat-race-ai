@@ -2175,6 +2175,24 @@ def main():
                 prediction_created_at = st.session_state.get("last_prediction_created_at")
                 if prediction_created_at is not None:
                     st.caption(f"この予想の作成日時：{prediction_created_at.strftime('%Y年%m月%d日 %H:%M:%S')}")
+                # 最新データと予想作成時の入力を比較し、古い予想なら注意を表示。
+                saved_prediction_input = st.session_state.get("last_input_snapshot")
+                if isinstance(saved_prediction_input, pd.DataFrame) and isinstance(race_df, pd.DataFrame):
+                    try:
+                        saved_check = saved_prediction_input.reset_index(drop=True).copy()
+                        current_check = race_df.reset_index(drop=True).copy()
+                        common_columns = [column for column in saved_check.columns if column in current_check.columns]
+                        inputs_changed = (
+                            len(saved_check) != len(current_check)
+                            or set(saved_check.columns) != set(current_check.columns)
+                            or not saved_check[common_columns].equals(current_check[common_columns])
+                        )
+                        if inputs_changed:
+                            st.warning("⚠️ 現在の出走・展示データが予想作成時から変わっている可能性があるよ。最新データで予想を作り直してね。")
+                        else:
+                            st.caption("予想作成時の出走・展示データと現在のデータは一致しているよ。")
+                    except Exception:
+                        st.info("予想作成時のデータと現在のデータを比較できなかったよ。最新情報を確認してね。")
                 summary_ranking = ranking.sort_values("評価スコア", ascending=False) if "評価スコア" in ranking.columns else ranking
                 summary_main = st.session_state.get("last_main", [])
                 summary_upset = st.session_state.get("last_upset", [])
