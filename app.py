@@ -3509,6 +3509,33 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                     else:
                         st.caption("展示STを取得できていないよ。")
                 st.caption("展示タイムは小さいほど速く、展示STは数値が小さいほど早いスタートを示すよ。展示STだけで本番のスタートを断定せず、F持ちや過去のST傾向も合わせて確認してね。")
+
+                # 風・波と進入コースをランキング付近にまとめて表示する。
+                st.markdown("#### レース条件の確認")
+                condition_row = ranking.iloc[0] if not ranking.empty else pd.Series(dtype=object)
+                condition_metrics = st.columns(4)
+                wind_speed_value = num(condition_row.get("風速"), np.nan)
+                wind_direction_value = condition_row.get("風向番号")
+                wave_value = num(condition_row.get("波高"), np.nan)
+                air_value = num(condition_row.get("気温"), np.nan)
+                water_value = num(condition_row.get("水温"), np.nan)
+                wind_direction_text = wind_name(wind_direction_value) if pd.notna(num(wind_direction_value)) else "不明"
+                condition_metrics[0].metric("風向・風速", f"{wind_direction_text}・{wind_speed_value:g}m" if pd.notna(wind_speed_value) else f"{wind_direction_text}・未取得")
+                condition_metrics[1].metric("波高", f"{wave_value:g}cm" if pd.notna(wave_value) else "未取得")
+                condition_metrics[2].metric("気温", f"{air_value:g}℃" if pd.notna(air_value) else "未取得")
+                condition_metrics[3].metric("水温", f"{water_value:g}℃" if pd.notna(water_value) else "未取得")
+                if "進入コース" in ranking.columns and "枠番" in ranking.columns:
+                    entry_view = ranking[["枠番", "進入コース", "選手名"]].copy()
+                    entry_view["_枠番順"] = pd.to_numeric(entry_view["枠番"], errors="coerce")
+                    entry_view = entry_view.sort_values("_枠番順")
+                    entry_text = " ／ ".join(
+                        f"{int(row['枠番'])}号艇→{int(row['進入コース'])}コース"
+                        for _, row in entry_view.iterrows()
+                        if pd.notna(pd.to_numeric(row["枠番"], errors="coerce"))
+                        and pd.notna(pd.to_numeric(row["進入コース"], errors="coerce"))
+                    )
+                    st.write(f"**進入想定：** {entry_text}" if entry_text else "**進入想定：** 未取得")
+                st.caption("風・波・気温・水温は取得できた出走データの値。展示後や締切前に変化する場合があるため、最新の公式情報も確認してね。")
                 if len(ranking) >= 2:
                     top_score = num(ranking.iloc[0].get("評価スコア"), 0)
                     second_score = num(ranking.iloc[1].get("評価スコア"), 0)
