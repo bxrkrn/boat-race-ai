@@ -2440,7 +2440,23 @@ def main():
                             "注意材料": " / ".join(combo_risks.get(realistic_ticket_label, [])[:3]) or "目立った注意材料なし",
                         })
                     st.dataframe(pd.DataFrame(realistic_rows), use_container_width=True, hide_index=True)
-                    st.caption("公式サイトから取得できたオッズが100〜300倍の候補だけを表示。候補内ではアプリの評価スコアが高い順だよ。")
+                    realistic_odds_values = [
+                        float(item[2]) for item in summary_realistic_big
+                        if isinstance(item, (list, tuple)) and len(item) >= 3
+                        and np.isfinite(float(item[2]))
+                    ]
+                    if realistic_odds_values:
+                        odds_100_150 = sum(100 <= value < 150 for value in realistic_odds_values)
+                        odds_150_200 = sum(150 <= value < 200 for value in realistic_odds_values)
+                        odds_200_250 = sum(200 <= value < 250 for value in realistic_odds_values)
+                        odds_250_300 = sum(250 <= value <= 300 for value in realistic_odds_values)
+                        odds_cols = st.columns(4)
+                        odds_cols[0].metric("100〜150倍", f"{odds_100_150}点")
+                        odds_cols[1].metric("150〜200倍", f"{odds_150_200}点")
+                        odds_cols[2].metric("200〜250倍", f"{odds_200_250}点")
+                        odds_cols[3].metric("250〜300倍", f"{odds_250_300}点")
+                        st.caption(f"選出できた{len(realistic_odds_values)}点の平均オッズ：{np.mean(realistic_odds_values):.1f}倍／中央値：{np.median(realistic_odds_values):.1f}倍。公式サイトから取得できた100〜300倍の候補内で、参考スコア上位を優先しているよ。")
+                    st.caption("オッズ帯の内訳を見ることで、100倍台中心か、200〜300倍台まで広く狙っているかを確認できるよ。")
                 elif int(st.session_state.get("last_realistic_big_odds_count", 0)) == 0:
                     st.info("公式オッズを取得できなかったよ。通信状況や公式サイトの表示を確認してね。オッズを推測して表示することはしていないよ。")
                 else:
