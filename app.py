@@ -5301,9 +5301,17 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             "まくり差し": safe_float(four_history_rows.iloc[0].get("過去同コースまくり差し勝利数")) if not four_history_rows.empty else np.nan,
                             "差し": safe_float(four_history_rows.iloc[0].get("過去同コース差し勝利数")) if not four_history_rows.empty else np.nan,
                         }
-                        four_technique_total = sum(
-                            value for value in four_technique_counts.values() if pd.notna(value)
+                        four_attack_wins = sum(
+                            four_technique_counts.get(name, 0)
+                            for name in ("まくり", "まくり差し")
+                            if pd.notna(four_technique_counts.get(name))
                         )
+                        four_attack_history_positive = (
+                            pd.notna(four_history_starts) and four_history_starts >= 10
+                            and four_attack_wins >= 2
+                        )
+                        if four_attack_history_positive:
+                            attack_points += 1
                         four_technique_text = (
                             "／過去4コースの決まり手 "
                             + "・".join(
@@ -5358,6 +5366,8 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             f"過去4コース平均ST {four_history_avg_st if pd.notna(four_history_avg_st) else '未取得'}、"
                             f"STばらつき {four_history_st_variation if pd.notna(four_history_st_variation) else '未取得'}。"
                             f"{four_technique_text}。"
+                            f"過去のまくり系勝利は{int(four_attack_wins)}回"
+                            f"（10走以上かつ2回以上なら攻め実績として加点）。"
                         )
 
                         # 4カドが攻めた場合の外隣（5・6コース）の連動候補を評価
