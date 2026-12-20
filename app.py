@@ -5482,6 +5482,57 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                 "同じ条件の過去データを全コースで比較。出走数が少ないコースは信頼度が低いため、順位だけで判断しないでね。"
                             )
 
+                        # 波高帯まで一致するデータが少ない場合は、同じ会場・風速帯だけで補助比較する。
+                        exact_sample_max = (
+                            int(all_course_condition["出走数"].max())
+                            if not all_course_condition.empty else 0
+                        )
+                        if exact_sample_max < 20:
+                            required_wind_columns = ["レース場", "本番コース", "風速", "着順"]
+                            if all(column in history_df.columns for column in required_wind_columns):
+                                wind_only_rows = history_df.copy()
+                                wind_only_rows["本番コース"] = pd.to_numeric(
+                                    wind_only_rows["本番コース"], errors="coerce"
+                                )
+                                wind_only_rows["着順"] = pd.to_numeric(
+                                    wind_only_rows["着順"], errors="coerce"
+                                )
+                                wind_only_rows["風速帯"] = wind_only_rows["風速"].apply(wind_band)
+                                wind_only_rows = wind_only_rows[
+                                    (wind_only_rows["レース場"].astype(str) == current_venue)
+                                    & (wind_only_rows["風速帯"] == current_wind_band)
+                                    & wind_only_rows["本番コース"].between(1, 6)
+                                ].copy()
+                                if not wind_only_rows.empty:
+                                    wind_only_view = wind_only_rows.groupby("本番コース").agg(
+                                        風速条件出走数=("着順", "size"),
+                                        風速条件1着数=("着順", lambda values: int((values == 1).sum())),
+                                    ).reset_index()
+                                    wind_only_view["風速条件1着率(%)"] = (
+                                        wind_only_view["風速条件1着数"]
+                                        / wind_only_view["風速条件出走数"] * 100
+                                    ).round(1)
+                                    wind_only_view["データ信頼度"] = wind_only_view["風速条件出走数"].apply(
+                                        lambda count: "低" if count < 20 else (
+                                            "中" if count < 50 else "比較的高め"
+                                        )
+                                    )
+                                    wind_only_view = wind_only_view.rename(
+                                        columns={"本番コース": "コース"}
+                                    )
+                                    st.markdown("**補助データ：同じ会場・風速帯（波高は問わない）**")
+                                    st.dataframe(
+                                        wind_only_view.sort_values("コース"),
+                                        use_container_width=True,
+                                        hide_index=True
+                                    )
+                                    st.caption(
+                                        "波高帯を限定しない広めの条件。上の同じ風・波の表とは別集計で、"
+                                        "サンプル数を増やすための参考値だよ。"
+                                    )
+                                else:
+                                    st.info("同じ風速帯だけに広げても、比較できる過去データがまだないよ。")
+
                     st.caption(
                         "展示ST・展示タイム・平均ST・モーター成績による簡易チェック。実際の壁や行き足・伸び足を直接測定したものではなく、"
                         "過去の条件別傾向もサンプル数が少ない場合は参考程度にしてね。"
