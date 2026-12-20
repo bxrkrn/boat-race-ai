@@ -1676,7 +1676,8 @@ def main():
                 "スタート評価補正": round(st_factor, 3),
                 "決まり手評価補正": round(technique_factor, 3),
                 **recent,
-                "風速": racer["風速"], "風向": racer["風向"], "波高": racer["波高"],
+                "風速": racer["風速"], "風向": racer["風向"], "風向番号": racer.get("風向番号", np.nan),
+                "波高": racer["波高"], "気温": racer.get("気温", np.nan), "水温": racer.get("水温", np.nan),
                 "水面条件補正": round(water_factor, 3),
                 "会場1コース逃げ率(%)": venue_escape_rate,
                 "会場2コース逃がし率(%)": venue_let_escape_rate,
@@ -3762,6 +3763,27 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                     )
                     st.write(f"**進入想定：** {entry_text}" if entry_text else "**進入想定：** 未取得")
                 st.caption("風・波・気温・水温は取得できた出走データの値。展示後や締切前に変化する場合があるため、最新の公式情報も確認してね。")
+
+                # 気象条件が各艇の評価にどう反映されたかを見える化する。
+                st.markdown("**気象条件の評価への反映**")
+                weather_detail_columns = [
+                    column for column in [
+                        "枠番", "進入コース", "風速", "風向", "波高", "気温", "水温",
+                        "水面条件補正", "条件別決まり手補正", "条件別決まり手メモ"
+                    ] if column in ranking.columns
+                ]
+                if weather_detail_columns:
+                    weather_detail = ranking[weather_detail_columns].copy()
+                    weather_detail = weather_detail.rename(columns={
+                        "水面条件補正": "風・波による補正",
+                        "条件別決まり手補正": "過去条件別補正",
+                        "条件別決まり手メモ": "過去データの根拠",
+                    })
+                    st.dataframe(weather_detail.round(3), use_container_width=True, hide_index=True)
+                st.caption(
+                    "風速・波高による水面補正と、同じ会場・コース・風速帯・波高帯の過去決まり手データを評価に反映。"
+                    "風向・気温・水温は現在の条件として表示し、会場ごとの検証データが十分でない段階では独自の有利不利を作らないよ。"
+                )
                 if len(ranking) >= 2:
                     top_score = num(ranking.iloc[0].get("評価スコア"), 0)
                     second_score = num(ranking.iloc[1].get("評価スコア"), 0)
