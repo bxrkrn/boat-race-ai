@@ -5291,10 +5291,23 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             outer_st = safe_float(outer_row.get("展示ST"))
                             outer_top3 = safe_float(outer_row.get("全国3連対率"))
                             outer_motor3 = safe_float(outer_row.get("モーター3連対率"))
+                            outer_history_rows = ranking[
+                                pd.to_numeric(ranking.get("進入コース"), errors="coerce") == outer_course
+                            ] if "進入コース" in ranking.columns else pd.DataFrame()
+                            outer_history_starts = (
+                                safe_float(outer_history_rows.iloc[0].get("過去同コース出走数"))
+                                if not outer_history_rows.empty else np.nan
+                            )
+                            outer_history_top3 = (
+                                safe_float(outer_history_rows.iloc[0].get("過去同コース3連対率(%)"))
+                                if not outer_history_rows.empty else np.nan
+                            )
                             follow_points = sum([
                                 pd.notna(outer_st) and outer_st <= 0.15,
                                 pd.notna(outer_top3) and outer_top3 >= 45,
                                 pd.notna(outer_motor3) and outer_motor3 >= 45,
+                                pd.notna(outer_history_top3) and outer_history_top3 >= 50
+                                and pd.notna(outer_history_starts) and outer_history_starts >= 10,
                             ])
                             # 展示タイムは全艇内の順位で比較
                             if pd.notna(outer_time):
@@ -5312,6 +5325,8 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                 "展示ST": outer_st,
                                 "全国3連対率": outer_top3,
                                 "モーター3連対率": outer_motor3,
+                                "過去同コース出走数": outer_history_starts,
+                                "過去同コース3連対率": outer_history_top3,
                             })
                         if follow_candidates:
                             follow_candidates.sort(key=lambda item: item["連動評価"], reverse=True)
@@ -5330,6 +5345,8 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                     "連動評価": "連動材料数", "展示タイム順位": "展示タイム順位",
                                     "全国3連対率": "全国3連対率(%)",
                                     "モーター3連対率": "モーター3連対率(%)",
+                                    "過去同コース出走数": "過去同コース出走数",
+                                    "過去同コース3連対率": "過去同コース3連対率(%)",
                                 }),
                                 use_container_width=True, hide_index=True
                             )
