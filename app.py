@@ -5245,9 +5245,46 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                 }),
                                 use_container_width=True, hide_index=True
                             )
+                    # 現在の会場・風速帯・波高帯に近い過去4コース決まり手傾向
+                    if not condition_technique_stats.empty:
+                        current_venue = str(race_df.iloc[0].get("レース場", ""))
+                        current_wind = safe_float(race_df.iloc[0].get("風速"))
+                        current_wave = safe_float(race_df.iloc[0].get("波高"))
+                        current_wind_band = wind_band(current_wind)
+                        current_wave_band = wave_band(current_wave)
+                        historical_four = condition_technique_stats[
+                            (condition_technique_stats["レース場"].astype(str) == current_venue)
+                            & (condition_technique_stats["本番コース"] == 4)
+                        ].copy()
+                        exact_four = historical_four[
+                            (historical_four["風速帯"] == current_wind_band)
+                            & (historical_four["波高帯"] == current_wave_band)
+                        ].copy()
+                        st.markdown("**この会場・気象条件での過去4コース攻め傾向**")
+                        if not exact_four.empty:
+                            hist_four_row = exact_four.iloc[0]
+                            st.write(
+                                f"風速帯：{current_wind_band}／波高帯：{current_wave_band}／"
+                                f"条件内1着数：{int(hist_four_row['条件内1着数'])}件"
+                            )
+                            st.write(
+                                f"まくり系 {hist_four_row.get('まくり系率(%)', 0):.1f}%・"
+                                f"差し {hist_four_row.get('差し率(%)', 0):.1f}%"
+                            )
+                        elif not historical_four.empty:
+                            st.info("同じ風速・波高の組み合わせはデータ不足。会場の4コース全条件を参考表示するよ。")
+                            display_cols = ["風速帯", "波高帯", "条件内1着数", "まくり系率(%)", "差し率(%)"]
+                            st.dataframe(
+                                historical_four[[c for c in display_cols if c in historical_four.columns]]
+                                .sort_values("条件内1着数", ascending=False).head(8),
+                                use_container_width=True, hide_index=True
+                            )
+                        else:
+                            st.info("この会場の4コース決まり手データがまだ不足しているよ。")
+
                     st.caption(
                         "展示ST・展示タイム・平均ST・モーター成績による簡易チェック。実際の壁や行き足・伸び足を直接測定したものではなく、"
-                        "この判定だけで予想結果を決めないでね。"
+                        "過去の条件別傾向もサンプル数が少ない場合は参考程度にしてね。"
                     )
         
                 with st.expander("3連単120通りの全評価を見る"):
