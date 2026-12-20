@@ -5191,6 +5191,60 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             f"展示ST順位 {st_rank if st_rank is not None else '未取得'}位／"
                             f"モーター2連対率 {four_motor if pd.notna(four_motor) else '未取得'}%）。"
                         )
+
+                        # 4カドが攻めた場合の外隣（5・6コース）の連動候補を評価
+                        outer_rows = race_df[
+                            pd.to_numeric(race_df["進入コース"], errors="coerce").isin([5, 6])
+                        ].copy()
+                        follow_candidates = []
+                        for _, outer_row in outer_rows.iterrows():
+                            outer_course = int(outer_row["進入コース"])
+                            outer_time = safe_float(outer_row.get("展示タイム"))
+                            outer_st = safe_float(outer_row.get("展示ST"))
+                            outer_top3 = safe_float(outer_row.get("全国3連対率"))
+                            outer_motor3 = safe_float(outer_row.get("モーター3連対率"))
+                            follow_points = sum([
+                                pd.notna(outer_st) and outer_st <= 0.15,
+                                pd.notna(outer_top3) and outer_top3 >= 45,
+                                pd.notna(outer_motor3) and outer_motor3 >= 45,
+                            ])
+                            # 展示タイムは全艇内の順位で比較
+                            if pd.notna(outer_time):
+                                outer_time_rank = int((valid_times < outer_time).sum() + 1)
+                                if outer_time_rank <= 3:
+                                    follow_points += 1
+                            else:
+                                outer_time_rank = None
+                            follow_candidates.append({
+                                "艇番": int(outer_row["枠番"]),
+                                "進入": outer_course,
+                                "選手名": outer_row["選手名"],
+                                "連動評価": follow_points,
+                                "展示タイム順位": outer_time_rank,
+                                "展示ST": outer_st,
+                                "全国3連対率": outer_top3,
+                                "モーター3連対率": outer_motor3,
+                            })
+                        if follow_candidates:
+                            follow_candidates.sort(key=lambda item: item["連動評価"], reverse=True)
+                            best_follow = follow_candidates[0]
+                            if attack_points >= 1 and best_follow["連動評価"] >= 2:
+                                st.write(
+                                    f"**4カド攻めの連動候補：{int(four_row['枠番'])}－"
+                                    f"{best_follow['艇番']}号艇**（{best_follow['進入']}コース進入・"
+                                    f"{best_follow['選手名']}）。展示と過去成績に連動材料あり。"
+                                )
+                            else:
+                                st.write("4カド攻めに続く5・6コースの有力候補は、現時点では強く確認できないよ。")
+                            st.dataframe(
+                                pd.DataFrame(follow_candidates).rename(columns={
+                                    "艇番": "艇番", "進入": "進入コース",
+                                    "連動評価": "連動材料数", "展示タイム順位": "展示タイム順位",
+                                    "全国3連対率": "全国3連対率(%)",
+                                    "モーター3連対率": "モーター3連対率(%)",
+                                }),
+                                use_container_width=True, hide_index=True
+                            )
                     st.caption(
                         "展示ST・展示タイム・平均ST・モーター成績による簡易チェック。実際の壁や行き足・伸び足を直接測定したものではなく、"
                         "この判定だけで予想結果を決めないでね。"
