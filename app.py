@@ -2229,6 +2229,53 @@ def main():
                     st.write(summary_ticket_text(summary_upset))
                 st.caption("参考スコアは今回の候補内で比較するための評価値で、的中確率やオッズ・払戻金を示すものではないよ。")
 
+                # 総合評価1位の艇について、取得できている数値から評価の根拠を短く整理する。
+                if not summary_ranking.empty:
+                    st.markdown("#### 🔎 総合評価1位の根拠")
+                    top_reasons = []
+                    top_risks = []
+                    evidence_columns = [
+                        ("1着評価", "1着評価"),
+                        ("全国勝率", "全国勝率"),
+                        ("当地勝率", "当地勝率"),
+                        ("モーター2連対率", "モーター2連対率"),
+                        ("直近同コース1着率(%)", "直近同コース1着率(%)"),
+                    ]
+                    for column, label in evidence_columns:
+                        value = num(summary_top.get(column), np.nan)
+                        if pd.notna(value):
+                            median_value = num(pd.to_numeric(ranking[column], errors="coerce").median(), np.nan) if column in ranking.columns else np.nan
+                            if pd.notna(median_value):
+                                if value >= median_value:
+                                    top_reasons.append(f"{label}が出走艇の中央値以上（{value:.2f}）")
+                                else:
+                                    top_risks.append(f"{label}は出走艇の中央値未満（{value:.2f}）")
+                    exhibition_time_value = num(summary_top.get("展示タイム"), np.nan)
+                    if pd.notna(exhibition_time_value):
+                        top_reasons.append(f"展示タイム {exhibition_time_value:.2f}秒")
+                    exhibition_st_value = num(summary_top.get("展示ST"), np.nan)
+                    if pd.notna(exhibition_st_value):
+                        top_reasons.append(f"展示ST {exhibition_st_value:.2f}")
+                    stability_value = str(summary_top.get("今回コースST安定度", ""))
+                    if stability_value and stability_value != "nan":
+                        top_reasons.append(f"コース別ST安定度：{stability_value}")
+                    risk_text = str(summary_top.get("注意材料", ""))
+                    if risk_text and risk_text not in ["nan", "目立つ注意材料なし"]:
+                        top_risks.append(risk_text)
+                    if top_reasons:
+                        st.write("**評価を支えている材料**")
+                        for reason in top_reasons[:6]:
+                            st.write(f"・{reason}")
+                    else:
+                        st.caption("1位艇の評価根拠に使える数値が十分に取得できていないよ。")
+                    if top_risks:
+                        st.write("**確認したい不安材料**")
+                        for risk in top_risks[:5]:
+                            st.write(f"・{risk}")
+                    else:
+                        st.write("確認できた範囲では、目立つ不安材料は表示されていないよ。")
+                    st.caption("中央値との比較は今回の出走艇内での相対評価だよ。展示タイムやST単独で着順を予測するものではないよ。")
+
                 # 6艇全体のデータ不足・注意レベル・上位差から、レース全体の注意度を整理する。
                 st.markdown("#### 🧩 レース全体の注意度")
                 race_caution_reasons = []
