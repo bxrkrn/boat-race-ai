@@ -2507,6 +2507,29 @@ def main():
                 odds_coverage = min(100.0, odds_retrieved_count / 120 * 100)
                 saved_official_odds = st.session_state.get("last_official_trifecta_odds", {})
                 if isinstance(saved_official_odds, dict) and saved_official_odds:
+                    # 公式オッズに、予想側の参考スコア・買い目区分・評価理由も照合する。
+                    odds_score_map = {}
+                    for odds_item in st.session_state.get("last_all", []):
+                        if isinstance(odds_item, (list, tuple)) and len(odds_item) >= 2 and isinstance(odds_item[0], (list, tuple)) and len(odds_item[0]) == 3:
+                            try:
+                                odds_score_map[tuple(int(value) for value in odds_item[0])] = float(odds_item[1])
+                            except (TypeError, ValueError, OverflowError):
+                                continue
+                    odds_score_order = sorted(odds_score_map.items(), key=lambda item: item[1], reverse=True)
+                    odds_score_rank_map = {ticket: rank for rank, (ticket, _) in enumerate(odds_score_order, start=1)}
+                    odds_category_maps = {}
+                    for odds_category, odds_session_key in [
+                        ("本命", "last_main"),
+                        ("穴狙い", "last_upset"),
+                        ("大穴", "last_big_upset"),
+                        ("現実的な大穴", "last_realistic_big_upset"),
+                        ("現実的な大穴・追加候補", "last_realistic_big_alternatives"),
+                    ]:
+                        odds_category_maps[odds_category] = {
+                            tuple(int(value) for value in item[0])
+                            for item in st.session_state.get(odds_session_key, [])
+                            if isinstance(item, (list, tuple)) and len(item) >= 2 and isinstance(item[0], (list, tuple)) and len(item[0]) == 3
+                        }
                     odds_export_rows = []
                     for odds_ticket, odds_value in saved_official_odds.items():
                         if not isinstance(odds_ticket, (tuple, list)) or len(odds_ticket) != 3:
@@ -2516,11 +2539,22 @@ def main():
                             ticket_text = "-".join(str(int(boat)) for boat in odds_ticket)
                         except (TypeError, ValueError, OverflowError):
                             continue
+                        odds_ticket_key = tuple(int(value) for value in odds_ticket)
+                        odds_ticket_category = next(
+                            (category for category, ticket_set in odds_category_maps.items() if odds_ticket_key in ticket_set),
+                            "その他",
+                        )
+                        odds_reference_score = odds_score_map.get(odds_ticket_key, np.nan)
                         odds_export_rows.append({
                             "1着艇": int(odds_ticket[0]),
                             "2着艇": int(odds_ticket[1]),
                             "3着艇": int(odds_ticket[2]),
                             "3連単": ticket_text,
+                            "予想区分": odds_ticket_category,
+                            "参考スコア": round(odds_reference_score, 4) if np.isfinite(odds_reference_score) else None,
+                            "予想内順位": odds_score_rank_map.get(odds_ticket_key),
+                            "評価の根拠": " / ".join(st.session_state.get("last_combo_reasons", {}).get(ticket_text, [])[:3]) or "",
+                            "注意材料": " / ".join(st.session_state.get("last_combo_risks", {}).get(ticket_text, [])[:3]) or "",
                             "公式オッズ": odds_number,
                             "オッズ帯": (
                                 "100〜150倍" if 100 <= odds_number < 150 else
