@@ -837,8 +837,10 @@ def main():
         grouped = rows.groupby(
             ["レース場", "本番コース", "風速帯", "波高帯"], dropna=False
         ).agg(
-            出走数=("着順", "size"),
-            1着数=("着順", lambda values: int((values == 1).sum()))
+            **{
+                "出走数": ("着順", "size"),
+                "1着数": ("着順", lambda values: int((values == 1).sum())),
+            }
         ).reset_index()
         grouped["1着率(%)"] = grouped["1着数"] / grouped["出走数"] * 100
         return grouped.round(2)
