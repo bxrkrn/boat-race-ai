@@ -819,6 +819,31 @@ def main():
         return grouped.reset_index().round(2)
 
 
+    def make_condition_course_stats(history):
+        """会場・コース・風速帯・波高帯ごとの出走数と1着率を集計。"""
+        if history.empty:
+            return pd.DataFrame()
+        rows = history.copy()
+        required = ["レース場", "本番コース", "風速", "波高", "着順"]
+        if any(column not in rows.columns for column in required):
+            return pd.DataFrame()
+        rows["風速帯"] = rows["風速"].apply(wind_band)
+        rows["波高帯"] = rows["波高"].apply(wave_band)
+        rows["本番コース"] = pd.to_numeric(rows["本番コース"], errors="coerce")
+        rows["着順"] = pd.to_numeric(rows["着順"], errors="coerce")
+        rows = rows[rows["本番コース"].between(1, 6)]
+        if rows.empty:
+            return pd.DataFrame()
+        grouped = rows.groupby(
+            ["レース場", "本番コース", "風速帯", "波高帯"], dropna=False
+        ).agg(
+            出走数=("着順", "size"),
+            1着数=("着順", lambda values: int((values == 1).sum()))
+        ).reset_index()
+        grouped["1着率(%)"] = grouped["1着数"] / grouped["出走数"] * 100
+        return grouped.round(2)
+
+
     def season_name(month):
         if month in (3, 4, 5):
             return "春"
@@ -2047,6 +2072,7 @@ def main():
         technique_stats = make_technique_stats(history_df)
         venue_technique_stats = make_venue_technique_stats(history_df)
         condition_technique_stats = make_condition_technique_stats(history_df)
+        condition_course_stats = make_condition_course_stats(history_df)
         wind_direction_stats = make_wind_direction_course_stats(history_df)
         season_technique_stats = make_season_technique_stats(history_df)
     except Exception as error:
@@ -2059,6 +2085,7 @@ def main():
         technique_stats = pd.DataFrame()
         venue_technique_stats = pd.DataFrame()
         condition_technique_stats = pd.DataFrame()
+        condition_course_stats = pd.DataFrame()
         wind_direction_stats = pd.DataFrame()
         season_technique_stats = pd.DataFrame()
 
@@ -5281,6 +5308,36 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             )
                         else:
                             st.info("この会場の4コース決まり手データがまだ不足しているよ。")
+
+                    if not condition_course_stats.empty:
+                        current_venue = str(race_df.iloc[0].get("レース場", ""))
+                        current_wind_band = wind_band(safe_float(race_df.iloc[0].get("風速")))
+                        current_wave_band = wave_band(safe_float(race_df.iloc[0].get("波高")))
+                        four_course_history = condition_course_stats[
+                            (condition_course_stats["レース場"].astype(str) == current_venue)
+                            & (condition_course_stats["本番コース"] == 4)
+                        ].copy()
+                        exact_course_history = four_course_history[
+                            (four_course_history["風速帯"] == current_wind_band)
+                            & (four_course_history["波高帯"] == current_wave_band)
+                        ]
+                        st.markdown("**同条件での4コース過去1着率**")
+                        if not exact_course_history.empty:
+                            hist_row = exact_course_history.iloc[0]
+                            st.write(
+                                f"出走 {int(hist_row['出走数'])}回／1着 {int(hist_row['1着数'])}回／"
+                                f"1着率 {hist_row['1着率(%)']:.1f}%"
+                            )
+                            if int(hist_row["出走数"]) < 20:
+                                st.caption("同条件の出走数が20回未満なので、まだ参考値として見てね。")
+                        elif not four_course_history.empty:
+                            st.info("同じ風速・波高帯の4コース成績はまだ不足しているよ。会場の他条件を表示するね。")
+                            st.dataframe(
+                                four_course_history.sort_values("出走数", ascending=False).head(8),
+                                use_container_width=True, hide_index=True
+                            )
+                        else:
+                            st.info("この会場の4コース過去成績はまだ不足しているよ。")
 
                     st.caption(
                         "展示ST・展示タイム・平均ST・モーター成績による簡易チェック。実際の壁や行き足・伸び足を直接測定したものではなく、"
