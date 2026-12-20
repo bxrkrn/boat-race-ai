@@ -2394,6 +2394,7 @@ def main():
                         official_odds = {}
                         realistic_big_upset = []
                     st.session_state["last_realistic_big_upset"] = realistic_big_upset
+                    st.session_state["last_official_trifecta_odds"] = official_odds
                     st.session_state["last_realistic_big_candidate_count"] = realistic_candidate_count
                     st.session_state["last_realistic_big_odds_count"] = len(official_odds) if isinstance(official_odds, dict) else 0
                     st.session_state["last_realistic_big_odds_fetched_at"] = datetime.now(ZoneInfo("Asia/Tokyo"))
@@ -2495,6 +2496,33 @@ def main():
                         st.caption(f"公式オッズ取得から約{odds_age_seconds}秒。取得時刻：{odds_fetched_at.strftime('%H:%M:%S')}（日本時間）。発売中は変動するため、投票直前に公式サイトでも確認してね。")
                 odds_retrieved_count = int(st.session_state.get("last_realistic_big_odds_count", 0))
                 odds_coverage = min(100.0, odds_retrieved_count / 120 * 100)
+                saved_official_odds = st.session_state.get("last_official_trifecta_odds", {})
+                if isinstance(saved_official_odds, dict) and saved_official_odds:
+                    odds_export_rows = []
+                    for odds_ticket, odds_value in saved_official_odds.items():
+                        if not isinstance(odds_ticket, (tuple, list)) or len(odds_ticket) != 3:
+                            continue
+                        try:
+                            odds_number = float(odds_value)
+                            ticket_text = "-".join(str(int(boat)) for boat in odds_ticket)
+                        except (TypeError, ValueError, OverflowError):
+                            continue
+                        odds_export_rows.append({
+                            "3連単": ticket_text,
+                            "公式オッズ": odds_number,
+                            "オッズ帯": "100〜300倍" if 100 <= odds_number <= 300 else "対象外",
+                        })
+                    if odds_export_rows:
+                        odds_export_df = pd.DataFrame(odds_export_rows).sort_values("公式オッズ")
+                        odds_export_at = st.session_state.get("last_realistic_big_odds_fetched_at")
+                        odds_export_date = odds_export_at.strftime("%Y%m%d_%H%M%S") if odds_export_at else "取得時刻不明"
+                        st.download_button(
+                            "📥 公式3連単オッズ一覧をCSV保存",
+                            data=odds_export_df.to_csv(index=False).encode("utf-8-sig"),
+                            file_name=f"公式3連単オッズ_{odds_export_date}.csv",
+                            mime="text/csv",
+                            key="download_official_trifecta_odds",
+                        )
                 st.caption(f"公式3連単オッズ取得状況：120通り中 {odds_retrieved_count}通り（{odds_coverage:.1f}%）")
                 if 0 < odds_retrieved_count < 120:
                     st.warning("公式オッズを120通りすべて取得できていないよ。100〜300倍の候補が一部抜けている可能性があるため、更新ボタンを押してから予想を作り直してね。")
