@@ -188,25 +188,31 @@ def main():
                     if np.isfinite(st_value):
                         result["start_by_course"][int(course_text)] = st_value
 
-            page_text = soup.get_text(" ", strip=True)
+            import unicodedata
+            page_text = unicodedata.normalize("NFKC", soup.get_text(" ", strip=True))
+            # 公式ページは数値と単位が別要素になる場合があるため、単位に依存せず取得する。
             weather_patterns = {
-                "気温": r"気温\s*([0-9]+(?:\.[0-9]+)?)\s*℃",
-                "水温": r"水温\s*([0-9]+(?:\.[0-9]+)?)\s*℃",
-                "風速": r"風速\s*([0-9]+(?:\.[0-9]+)?)\s*m",
-                "波高": r"波高\s*([0-9]+(?:\.[0-9]+)?)\s*cm",
+                "気温": r"気温[^0-9]{0,24}([0-9]+(?:\.[0-9]+)?)",
+                "水温": r"水温[^0-9]{0,24}([0-9]+(?:\.[0-9]+)?)",
+                "風速": r"風速[^0-9]{0,24}([0-9]+(?:\.[0-9]+)?)",
+                "波高": r"波高[^0-9]{0,24}([0-9]+(?:\.[0-9]+)?)",
             }
             for key, pattern in weather_patterns.items():
                 match = re.search(pattern, page_text)
                 if match:
                     result["weather"][key] = float(match.group(1))
 
-            # 天候名・風向はページ上の画像代替テキストも確認する。
+            # 風向は画像の代替テキスト・ファイル名・ページ文字列のすべてから探す。
             image_text = " ".join(
-                " ".join([img.get("alt", ""), img.get("title", ""), img.get("src", "")])
+                " ".join([
+                    img.get("alt", ""), img.get("title", ""),
+                    img.get("src", ""), img.get("data-src", "")
+                ])
                 for img in soup.find_all("img")
             )
+            direction_text = unicodedata.normalize("NFKC", image_text + " " + page_text)
             for direction in WIND_DIRECTIONS.values():
-                if direction != "不明" and direction in image_text:
+                if direction != "不明" and direction in direction_text:
                     result["weather"]["風向"] = direction
                     break
 
