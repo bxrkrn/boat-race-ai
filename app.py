@@ -112,6 +112,20 @@ def main():
         return None
 
 
+    def temperature_value(value, source_value=None):
+        """気温・水温を数値化。数値項目が空なら公式取得元の文字列も確認する。"""
+        parsed = num(value)
+        if pd.notna(parsed):
+            return parsed
+        if source_value is None:
+            return np.nan
+        source_text = str(source_value).strip().replace("℃", "").replace("度", "").replace(",", "")
+        try:
+            return float(source_text)
+        except (TypeError, ValueError):
+            return np.nan
+
+
     def common_racer_fields(racer, preview_racer, race, preview):
         parts = preview_racer.get("parts") or []
         part_names = []
@@ -151,8 +165,8 @@ def main():
             "風向": wind_name(preview.get("wind_direction_number")),
             "波高": num(preview.get("wave_height")),
             "天候": weather_name(preview.get("weather_number")),
-            "気温": num(preview.get("air_temperature")),
-            "水温": num(preview.get("water_temperature")),
+            "気温": temperature_value(preview.get("air_temperature"), preview.get("air_temperature_source")),
+            "水温": temperature_value(preview.get("water_temperature"), preview.get("water_temperature_source")),
             "グレード": num(race.get("grade_number")),
             "レースタイトル": race.get("title", ""),
             "レースサブタイトル": race.get("subtitle", ""),
