@@ -2435,7 +2435,7 @@ def main():
                             "参考スコア": round(float(realistic_bet[1]), 3),
                         })
                     st.dataframe(pd.DataFrame(realistic_rows), use_container_width=True, hide_index=True)
-                    st.caption("公式サイトから取得できた現在のオッズが100〜300倍の候補だけを表示。候補内ではアプリの評価スコアが高い順だよ。")
+                    st.caption("公式サイトから取得できたオッズが100〜300倍の候補だけを表示。候補内ではアプリの評価スコアが高い順だよ。")
                 elif int(st.session_state.get("last_realistic_big_odds_count", 0)) == 0:
                     st.info("公式オッズを取得できなかったよ。通信状況や公式サイトの表示を確認してね。オッズを推測して表示することはしていないよ。")
                 else:
