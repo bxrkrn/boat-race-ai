@@ -2410,7 +2410,23 @@ def main():
                                 and odds_value is not None
                                 and 100 <= float(odds_value) <= 300
                             ):
-                                realistic_pool.append((ticket_key, score_value, float(odds_value)))
+                                # 選手ごとの着順別評価に加え、買い目ごとの強み・不安材料も選出順位へ反映する。
+                                # 根拠が多いだけで過度に有利にならないよう、補正幅は最大±12%に制限。
+                                ticket_label = "-".join(str(value) for value in ticket_key)
+                                strength_text = str(combo_strengths.get(ticket_label, ""))
+                                risk_text = str(combo_risks.get(ticket_label, ""))
+                                strength_count = (
+                                    0 if not strength_text or "目立つ強みは確認できず" in strength_text
+                                    else len(strength_text.split("／"))
+                                )
+                                risk_count = (
+                                    0 if not risk_text or "大きな不安材料はなし" in risk_text
+                                    else len(risk_text.split("／"))
+                                )
+                                evidence_factor = 1.0 + min(strength_count, 4) * 0.015 - min(risk_count, 4) * 0.025
+                                evidence_factor = max(0.88, min(1.08, evidence_factor))
+                                adjusted_score = score_value * evidence_factor
+                                realistic_pool.append((ticket_key, adjusted_score, float(odds_value)))
                         realistic_pool.sort(key=lambda item: item[1], reverse=True)
                         realistic_candidate_count = len(realistic_pool)
                         # 100〜300倍の範囲を偏らず狙えるよう、オッズ帯ごとに高評価候補を先に確保する。
