@@ -2829,6 +2829,26 @@ def main():
                     f_risk_boats = ranking[ranking["注意材料"].astype(str).str.contains("Fリスク", na=False)]
                     if not f_risk_boats.empty:
                         final_checks.append("Fリスクの注意材料あり：" + "・".join(f"{int(row['枠番'])}号艇" for _, row in f_risk_boats.iterrows()))
+
+                # 現実的な大穴の判断に使う公式オッズが古くないか、取得状況を確認する。
+                final_odds_count = int(st.session_state.get("last_realistic_big_odds_count", 0))
+                final_odds_at = st.session_state.get("last_realistic_big_odds_fetched_at")
+                if final_odds_count <= 0:
+                    final_checks.append("公式3連単オッズを取得できていない（100〜300倍の大穴候補は確認できない）")
+                elif final_odds_count < 120:
+                    final_checks.append(f"公式3連単オッズの取得が一部のみ（{final_odds_count}/120通り）")
+                if final_odds_at is None:
+                    final_checks.append("公式オッズの取得時刻を確認できない")
+                else:
+                    try:
+                        final_odds_now = datetime.now(ZoneInfo("Asia/Tokyo"))
+                        if final_odds_at.tzinfo is None:
+                            final_odds_at = final_odds_at.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+                        final_odds_age = (final_odds_now - final_odds_at).total_seconds()
+                        if final_odds_age > 60:
+                            final_checks.append(f"公式オッズ取得から約{int(final_odds_age // 60)}分経過（最新オッズに更新してね）")
+                    except (TypeError, ValueError, OverflowError):
+                        final_checks.append("公式オッズの取得時刻を正しく確認できない")
                 if final_checks:
                     st.warning("投票前に確認してね。\n\n" + "\n".join(f"・{item}" for item in final_checks))
                 else:
