@@ -5281,9 +5281,6 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             st_rank is not None and st_rank <= 2,
                             pd.notna(four_motor) and four_motor >= 40,
                         ])
-                        attack_label = "攻め気配が強め" if attack_points >= 2 else (
-                            "中間評価" if attack_points == 1 else "強い材料は未確認"
-                        )
                         four_history_rows = ranking[
                             pd.to_numeric(ranking.get("進入コース"), errors="coerce") == 4
                         ] if "進入コース" in ranking.columns else pd.DataFrame()
@@ -5294,6 +5291,33 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         four_history_win_rate = (
                             safe_float(four_history_rows.iloc[0].get("過去同コース1着率(%)"))
                             if not four_history_rows.empty else np.nan
+                        )
+                        four_history_avg_st = (
+                            safe_float(four_history_rows.iloc[0].get("過去同コース平均ST"))
+                            if not four_history_rows.empty else np.nan
+                        )
+                        four_history_st_variation = (
+                            safe_float(four_history_rows.iloc[0].get("過去同コースSTばらつき"))
+                            if not four_history_rows.empty else np.nan
+                        )
+                        four_history_stable = (
+                            pd.notna(four_history_starts) and four_history_starts >= 10
+                            and pd.notna(four_history_avg_st) and four_history_avg_st <= 0.17
+                            and pd.notna(four_history_st_variation) and four_history_st_variation <= 0.04
+                        )
+                        four_history_unstable = (
+                            pd.notna(four_history_starts) and four_history_starts >= 10
+                            and (
+                                (pd.notna(four_history_avg_st) and four_history_avg_st >= 0.20)
+                                or (pd.notna(four_history_st_variation) and four_history_st_variation >= 0.08)
+                            )
+                        )
+                        if four_history_stable:
+                            attack_points += 1
+                        elif four_history_unstable:
+                            attack_points = max(0, attack_points - 1)
+                        attack_label = "攻め気配が強め" if attack_points >= 2 else (
+                            "中間評価" if attack_points == 1 else "強い材料は未確認"
                         )
                         history_text = (
                             f"／本人の過去4コース成績 {int(four_history_starts)}走・1着率{four_history_win_rate:.1f}%"
@@ -5310,6 +5334,8 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                             f"展示ST順位 {st_rank if st_rank is not None else '未取得'}位／"
                             f"モーター2連対率 {four_motor if pd.notna(four_motor) else '未取得'}%）"
                             f"{history_text}{history_confidence}。"
+                            f"過去4コース平均ST {four_history_avg_st if pd.notna(four_history_avg_st) else '未取得'}、"
+                            f"STばらつき {four_history_st_variation if pd.notna(four_history_st_variation) else '未取得'}。"
                         )
 
                         # 4カドが攻めた場合の外隣（5・6コース）の連動候補を評価
