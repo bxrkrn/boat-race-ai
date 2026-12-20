@@ -5330,6 +5330,18 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                 f"出走 {int(hist_row['出走数'])}回／1着 {int(hist_row['1着数'])}回／"
                                 f"1着率 {hist_row['1着率(%)']:.1f}%"
                             )
+                            venue_baseline = venue_course_stats[
+                                (venue_course_stats["レース場"].astype(str) == current_venue)
+                                & (venue_course_stats["本番コース"] == 4)
+                            ] if not venue_course_stats.empty else pd.DataFrame()
+                            if not venue_baseline.empty:
+                                baseline_rate = float(venue_baseline.iloc[0]["1着率(%)"])
+                                difference = float(hist_row["1着率(%)"]) - baseline_rate
+                                comparison = "高い" if difference > 0 else ("低い" if difference < 0 else "同じ")
+                                st.write(
+                                    f"会場全体の4コース1着率 {baseline_rate:.1f}% と比べて、"
+                                    f"この条件は {abs(difference):.1f}ポイント {comparison}よ。"
+                                )
                             if int(hist_row["出走数"]) < 20:
                                 st.caption("同条件の出走数が20回未満なので、まだ参考値として見てね。")
                         elif not four_course_history.empty:
