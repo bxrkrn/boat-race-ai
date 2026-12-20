@@ -136,17 +136,17 @@ def main():
             tables = soup.find_all("table")
 
             def cell_text(cell):
-                return cell.get_text(" ", strip=True).replace("\\xa0", " ").strip()
+                return cell.get_text(" ", strip=True).replace(chr(160), " ").strip()
 
             def parse_number(text_value):
-                match = re.search(r"-?\\d+(?:\\.\\d+)?", str(text_value).replace(",", ""))
+                match = re.search(r"-?\d+(?:\.\d+)?", str(text_value).replace(",", ""))
                 return float(match.group(0)) if match else np.nan
 
             def parse_st(text_value):
                 value = str(text_value).strip().upper()
                 if value in ("", "L", "-", "－"):
                     return np.nan
-                match = re.search(r"F?\\s*(-?\\d*\\.?\\d+)", value)
+                match = re.search(r"F?\s*(-?\d*\.?\d+)", value)
                 if not match:
                     return np.nan
                 try:
@@ -190,10 +190,10 @@ def main():
 
             page_text = soup.get_text(" ", strip=True)
             weather_patterns = {
-                "気温": r"気温\\s*([0-9]+(?:\\.[0-9]+)?)\\s*℃",
-                "水温": r"水温\\s*([0-9]+(?:\\.[0-9]+)?)\\s*℃",
-                "風速": r"風速\\s*([0-9]+(?:\\.[0-9]+)?)\\s*m",
-                "波高": r"波高\\s*([0-9]+(?:\\.[0-9]+)?)\\s*cm",
+                "気温": r"気温\s*([0-9]+(?:\.[0-9]+)?)\s*℃",
+                "水温": r"水温\s*([0-9]+(?:\.[0-9]+)?)\s*℃",
+                "風速": r"風速\s*([0-9]+(?:\.[0-9]+)?)\s*m",
+                "波高": r"波高\s*([0-9]+(?:\.[0-9]+)?)\s*cm",
             }
             for key, pattern in weather_patterns.items():
                 match = re.search(pattern, page_text)
