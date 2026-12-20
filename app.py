@@ -2609,8 +2609,10 @@ def main():
                 ranking_html = ranking.to_html(index=False, escape=True, border=0, classes="data-table")
                 main_report_rows = [row for row in export_bets if row["区分"] == "本命"]
                 upset_report_rows = [row for row in export_bets if row["区分"] == "穴狙い"]
+                big_upset_report_rows = [row for row in export_bets if row["区分"] == "大穴"]
                 main_report_html = pd.DataFrame(main_report_rows).to_html(index=False, escape=True, border=0, classes="data-table") if main_report_rows else "<p>本命買い目データなし</p>"
                 upset_report_html = pd.DataFrame(upset_report_rows).to_html(index=False, escape=True, border=0, classes="data-table") if upset_report_rows else "<p>穴狙い買い目データなし</p>"
+                big_upset_report_html = pd.DataFrame(big_upset_report_rows).to_html(index=False, escape=True, border=0, classes="data-table") if big_upset_report_rows else "<p>大穴買い目データなし</p>"
                 check_report_html = "".join(f"<li>{html.escape(str(item))}</li>" for item in final_checks) if final_checks else "<li>主要な確認項目に目立つ警告なし</li>"
                 html_report = f"""<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2628,6 +2630,7 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
 <h2>6艇の評価ランキング</h2>{ranking_html}
 <h2>本命の買い目</h2>{main_report_html}
 <h2>穴狙いの買い目</h2>{upset_report_html}
+<h2>大穴予想</h2>{big_upset_report_html}
 <p class="note">参考スコアは予想内部の比較用数値で、的中確率・オッズ・払戻金を示すものではないよ。締切前に公式情報を確認してね。</p>
 </body></html>"""
                 st.download_button(
