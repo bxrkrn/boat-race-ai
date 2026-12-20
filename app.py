@@ -5451,23 +5451,23 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                                 use_container_width=True, hide_index=True
                             )
                             reliable_course_view = all_course_view[
-                                all_course_view["出走数"] >= 20
+                                all_course_view["同条件出走数"] >= 20
                             ].copy()
                             if len(reliable_course_view) >= 2:
                                 best_condition_course = reliable_course_view.sort_values(
-                                    "1着率(%)", ascending=False
+                                    "同条件1着率(%)", ascending=False
                                 ).iloc[0]
                                 worst_condition_course = reliable_course_view.sort_values(
-                                    "1着率(%)", ascending=True
+                                    "同条件1着率(%)", ascending=True
                                 ).iloc[0]
                                 st.write(
                                     f"同条件で1着率が最も高いのは"
-                                    f"{int(best_condition_course['本番コース'])}コース "
-                                    f"({best_condition_course['1着率(%)']:.1f}%)。"
+                                    f"{int(best_condition_course['コース'])}コース "
+                                    f"({best_condition_course['同条件1着率(%)']:.1f}%)。"
                                 )
                                 st.write(
-                                    f"最も低いのは{int(worst_condition_course['本番コース'])}コース "
-                                    f"({worst_condition_course['1着率(%)']:.1f}%)。"
+                                    f"最も低いのは{int(worst_condition_course['コース'])}コース "
+                                    f"({worst_condition_course['同条件1着率(%)']:.1f}%)。"
                                 )
                                 st.caption(
                                     "この比較は出走数20回以上のコースだけを対象にした参考順位。"
