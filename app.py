@@ -2394,6 +2394,15 @@ def main():
                         official_odds = {}
                         realistic_big_upset = []
                     st.session_state["last_realistic_big_upset"] = realistic_big_upset
+                    selected_realistic_keys = {
+                        tuple(int(value) for value in item[0])
+                        for item in realistic_big_upset
+                        if isinstance(item, (list, tuple)) and len(item) >= 3
+                    }
+                    st.session_state["last_realistic_big_alternatives"] = [
+                        item for item in realistic_pool
+                        if item[0] not in selected_realistic_keys
+                    ][:5]
                     st.session_state["last_official_trifecta_odds"] = official_odds
                     st.session_state["last_realistic_big_candidate_count"] = realistic_candidate_count
                     st.session_state["last_realistic_big_odds_count"] = len(official_odds) if isinstance(official_odds, dict) else 0
@@ -2561,6 +2570,24 @@ def main():
                             "注意材料": " / ".join(combo_risks.get(realistic_ticket_label, [])[:3]) or "目立った注意材料なし",
                         })
                     st.dataframe(pd.DataFrame(realistic_rows), use_container_width=True, hide_index=True)
+                    # 選出した5点以外にも、評価スコアが高い次点候補を最大5点表示する。
+                    realistic_alternatives = st.session_state.get("last_realistic_big_alternatives", [])
+                    if realistic_alternatives:
+                        st.markdown("**追加候補（選出5点の次点・最大5点）**")
+                        alternative_rows = []
+                        for alternative_index, alternative_bet in enumerate(realistic_alternatives, start=1):
+                            alternative_ticket = tuple(int(boat) for boat in alternative_bet[0])
+                            alternative_label = "-".join(str(boat) for boat in alternative_ticket)
+                            alternative_rows.append({
+                                "次点順位": alternative_index,
+                                "3連単": alternative_label,
+                                "公式オッズ": f"{float(alternative_bet[2]):.1f}倍",
+                                "参考スコア": round(float(alternative_bet[1]), 3),
+                                "評価の根拠": " / ".join(combo_reasons.get(alternative_label, [])[:3]) or "各着順の評価スコアをもとに選出",
+                                "注意材料": " / ".join(combo_risks.get(alternative_label, [])[:2]) or "目立った注意材料なし",
+                            })
+                        st.dataframe(pd.DataFrame(alternative_rows), use_container_width=True, hide_index=True)
+                        st.caption("追加候補は本選出の5点には含めていない次点候補。すべて公式オッズ100〜300倍の範囲から選んでいるよ。")
                     realistic_odds_values = [
                         float(item[2]) for item in summary_realistic_big
                         if isinstance(item, (list, tuple)) and len(item) >= 3
