@@ -2289,6 +2289,7 @@ def main():
 
                     # 公式3連単オッズが100〜300倍の組み合わせから、評価スコア上位を別枠で5点選ぶ。
                     realistic_big_upset = []
+                    realistic_candidate_count = 0
                     try:
                         odds_date = race_df.iloc[0].get("日付")
                         odds_stadium = race_df.iloc[0].get("場番号")
@@ -2320,6 +2321,7 @@ def main():
                             ):
                                 realistic_pool.append((ticket_key, score_value, float(odds_value)))
                         realistic_pool.sort(key=lambda item: item[1], reverse=True)
+                        realistic_candidate_count = len(realistic_pool)
                         # 100〜300倍の範囲を偏らず狙えるよう、オッズ帯ごとに高評価候補を先に確保する。
                         used_first_boats = set()
                         selected_realistic = set()
@@ -2357,6 +2359,7 @@ def main():
                         official_odds = {}
                         realistic_big_upset = []
                     st.session_state["last_realistic_big_upset"] = realistic_big_upset
+                    st.session_state["last_realistic_big_candidate_count"] = realistic_candidate_count
                     st.session_state["last_realistic_big_odds_count"] = len(official_odds) if isinstance(official_odds, dict) else 0
                     st.session_state["last_realistic_big_odds_fetched_at"] = datetime.now()
                     st.session_state["last_combo_reasons"] = combo_reasons
@@ -2451,6 +2454,11 @@ def main():
                         st.warning(f"公式オッズを取得してから約{odds_age_minutes}分経過しているよ。オッズは変動するので、最新の買い目を確認するには予想を再実行してね。")
                     else:
                         st.caption(f"公式オッズ取得から約{odds_age_minutes}分。発売中は変動するため、投票直前に公式サイトでも確認してね。")
+                realistic_candidate_count = int(st.session_state.get("last_realistic_big_candidate_count", 0))
+                realistic_selected_count = len(summary_realistic_big) if summary_realistic_big else 0
+                st.caption(f"公式オッズ100〜300倍の条件に合った候補：{realistic_candidate_count}通り／選出：{realistic_selected_count}点（最大5点）")
+                if 0 < realistic_candidate_count < 5:
+                    st.warning(f"条件に合う候補が{realistic_candidate_count}通りしかないため、今回は{realistic_candidate_count}点だけ表示しているよ。5点に水増しはしていないよ。")
                 if summary_realistic_big:
                     realistic_rows = []
                     for realistic_index, realistic_bet in enumerate(summary_realistic_big, start=1):
