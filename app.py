@@ -2354,6 +2354,42 @@ def main():
                     )
                     st.caption("ZIPの中に、予想入力データ・6艇評価・本命/穴狙い買い目・全組み合わせ評価をまとめて保存できるよ。")
 
+                # スマホでもブラウザで見返せる、1レース分のHTMLレポートを作成。
+                import html
+                report_title = html.escape(str(selected_label))
+                ranking_html = ranking.to_html(index=False, escape=True, border=0, classes="data-table")
+                main_report_rows = [row for row in export_bets if row["区分"] == "本命"]
+                upset_report_rows = [row for row in export_bets if row["区分"] == "穴狙い"]
+                main_report_html = pd.DataFrame(main_report_rows).to_html(index=False, escape=True, border=0, classes="data-table") if main_report_rows else "<p>本命買い目データなし</p>"
+                upset_report_html = pd.DataFrame(upset_report_rows).to_html(index=False, escape=True, border=0, classes="data-table") if upset_report_rows else "<p>穴狙い買い目データなし</p>"
+                check_report_html = "".join(f"<li>{html.escape(str(item))}</li>" for item in final_checks) if final_checks else "<li>主要な確認項目に目立つ警告なし</li>"
+                html_report = f"""<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{report_title} 予想レポート</title><style>
+body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;margin:20px auto;padding:0 14px;max-width:1000px;line-height:1.6;color:#222}}
+h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px solid #bbb;padding-bottom:6px}}
+.data-table{{border-collapse:collapse;width:100%;font-size:13px;display:block;overflow-x:auto;white-space:nowrap}}
+.data-table th,.data-table td{{border:1px solid #ddd;padding:6px;text-align:left}}
+.data-table th{{background:#f1f3f5}}.note{{background:#f5f5f5;padding:10px;border-radius:8px}}
+@media print{{body{{margin:8mm}}}}
+</style></head><body>
+<h1>{report_title} 予想レポート</h1>
+<p>作成日時：{html.escape(datetime.now().strftime("%Y-%m-%d %H:%M"))}</p>
+<h2>投票前の最終チェック</h2><ul>{check_report_html}</ul>
+<h2>6艇の評価ランキング</h2>{ranking_html}
+<h2>本命の買い目</h2>{main_report_html}
+<h2>穴狙いの買い目</h2>{upset_report_html}
+<p class="note">参考スコアは予想内部の比較用数値で、的中確率・オッズ・払戻金を示すものではないよ。締切前に公式情報を確認してね。</p>
+</body></html>"""
+                st.download_button(
+                    "📝 1レースの予想レポートをHTML保存",
+                    data=html_report.encode("utf-8"),
+                    file_name=f"{selected_label}_予想レポート.html",
+                    mime="text/html",
+                    key="download_prediction_html_report"
+                )
+                st.caption("保存したHTMLはスマホやパソコンのブラウザで開けるよ。印刷画面からPDF保存もできるよ。")
+
                 # 選手ごとの着順評価が正常かを点検。
                 st.markdown("### 選手評価データの自動点検")
                 required_score_columns = ["枠番", "評価スコア", "1着評価", "2着評価", "3着評価"]
