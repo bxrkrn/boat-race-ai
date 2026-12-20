@@ -5361,6 +5361,59 @@ h1{{font-size:1.5rem}}h2{{font-size:1.15rem;margin-top:28px;border-bottom:1px so
                         else:
                             st.info("この会場の4コース決まり手データがまだ不足しているよ。")
 
+                        exact_technique_starts = (
+                            int(exact_four.iloc[0].get("条件内出走数", 0))
+                            if not exact_four.empty else 0
+                        )
+                        if exact_technique_starts < 20 and not historical_four.empty:
+                            st.markdown("**補助比較：風速帯・波高帯をそれぞれ単独で合わせた4コース攻め傾向**")
+                            fallback_rows = []
+                            for condition_label, condition_column, condition_value in [
+                                ("同じ風速帯（波高不問）", "風速帯", current_wind_band),
+                                ("同じ波高帯（風速不問）", "波高帯", current_wave_band),
+                            ]:
+                                selected = historical_four[
+                                    historical_four[condition_column] == condition_value
+                                ].copy()
+                                if selected.empty:
+                                    continue
+                                firsts = pd.to_numeric(
+                                    selected["条件内1着数"], errors="coerce"
+                                ).fillna(0).sum()
+                                starts = pd.to_numeric(
+                                    selected["条件内出走数"], errors="coerce"
+                                ).fillna(0).sum()
+                                makuri = pd.to_numeric(
+                                    selected.get("まくり系", pd.Series(0, index=selected.index)),
+                                    errors="coerce"
+                                ).fillna(0).sum()
+                                sashi = pd.to_numeric(
+                                    selected.get("差し", pd.Series(0, index=selected.index)),
+                                    errors="coerce"
+                                ).fillna(0).sum()
+                                fallback_rows.append({
+                                    "比較条件": condition_label,
+                                    "出走数": int(starts),
+                                    "1着数": int(firsts),
+                                    "まくり系率(%)": round(makuri / firsts * 100, 1) if firsts else 0.0,
+                                    "差し率(%)": round(sashi / firsts * 100, 1) if firsts else 0.0,
+                                    "データ信頼度": "低" if starts < 20 else (
+                                        "中" if starts < 50 else "比較的高め"
+                                    ),
+                                })
+                            if fallback_rows:
+                                st.dataframe(
+                                    pd.DataFrame(fallback_rows),
+                                    use_container_width=True,
+                                    hide_index=True
+                                )
+                                st.caption(
+                                    "同じ風速帯・同じ波高帯をそれぞれ単独で集計。"
+                                    "両方を同時に合わせた条件とは別の参考値で、決まり手割合は4コースの1着レース内の構成比だよ。"
+                                )
+                            else:
+                                st.info("同じ風速帯・波高帯に広げても、4コースの攻め傾向データが不足しているよ。")
+
                     if not condition_course_stats.empty:
                         current_venue = str(race_df.iloc[0].get("レース場", ""))
                         current_wind_band = wind_band(safe_float(race_df.iloc[0].get("風速")))
