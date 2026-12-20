@@ -149,8 +149,9 @@ def main():
                 match = re.search(r"F?\\s*(-?\\d*\\.?\\d+)", value)
                 if not match:
                     return np.nan
-                number = parse_number(match.group(1))
-                if not np.isfinite(number):
+                try:
+                    number = float(match.group(1))
+                except (TypeError, ValueError):
                     return np.nan
                 return -abs(number) if value.startswith("F") else number
 
@@ -210,8 +211,16 @@ def main():
                     break
 
             result["ok"] = bool(result["racers"] or result["start_by_course"] or result["weather"])
+            exhibition_count = sum(
+                1 for item in result["racers"].values()
+                if pd.notna(item.get("展示タイム", np.nan))
+            )
+            weather_summary = "・".join(
+                f"{key}あり" for key in ["気温", "水温", "風速", "波高", "風向"]
+                if result["weather"].get(key) is not None
+            ) or "気象情報なし"
             result["message"] = (
-                "公式ページから直前情報を取得したよ。"
+                f"公式ページ取得：展示タイム{exhibition_count}/6艇・ST{len(result['start_by_course'])}/6コース・{weather_summary}"
                 if result["ok"] else "公式ページは開けたけれど、直前情報の値がまだ見つからないよ。"
             )
             return result
