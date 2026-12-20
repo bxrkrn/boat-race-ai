@@ -2088,6 +2088,18 @@ def main():
         
             st.markdown(f"### {selected['レース場']} {int(selected['レース'])}R")
             if not race_df.empty:
+                # 選択中レースの展示・進入データが何艇分そろっているかをひと目で確認する。
+                time_count = int(race_df["展示タイム"].notna().sum())
+                exhibition_st_count = int(race_df["展示ST"].notna().sum())
+                course_count = int(race_df["進入コース"].notna().sum())
+                metric_cols = st.columns(3)
+                metric_cols[0].metric("展示タイム", f"{time_count}/6艇")
+                metric_cols[1].metric("展示ST", f"{exhibition_st_count}/6艇")
+                metric_cols[2].metric("進入コース", f"{course_count}/6艇")
+                if time_count < 6 or exhibition_st_count < 6 or course_count < 6:
+                    st.caption("未取得の項目があるよ。展示情報の公開後に更新ボタンで再取得してね。")
+                else:
+                    st.caption("展示タイム・展示ST・進入コースは6艇分そろっているよ。")
                 first = race_df.iloc[0]
                 wind_code = integer(first["風向番号"])
                 wind_effect = "追い風寄り" if wind_code in range(3, 8) else (
