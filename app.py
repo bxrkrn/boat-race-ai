@@ -160,7 +160,7 @@ def main():
         }
 
 
-    @st.cache_data(ttl=45, show_spinner=False)
+    @st.cache_data(ttl=15, show_spinner=False)
     def fetch_official_trifecta_odds(date_text, stadium_number, race_number):
         """公式サイトの3連単オッズを取得。取得できない場合は空辞書を返す。"""
         try:
