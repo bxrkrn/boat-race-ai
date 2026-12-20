@@ -10,6 +10,7 @@ import pandas as pd
 import requests
 import re
 import streamlit as st
+from bs4 import BeautifulSoup
 try:
     from sklearn.ensemble import HistGradientBoostingClassifier
 except Exception:
@@ -111,6 +112,112 @@ def main():
                 if attempt == 1:
                     return None
         return None
+
+
+    @st.cache_data(ttl=20, show_spinner=False)
+    def fetch_official_beforeinfo(date_text, stadium_number, race_number):
+        """選択レースの公式直前情報ページから展示・気象データを取得する。"""
+        url = (
+            "https://www.boatrace.jp/owpc/pc/race/beforeinfo"
+            f"?hd={str(date_text).replace('-', '')}&jcd={int(stadium_number):02d}&rno={int(race_number)}"
+        )
+        result = {
+            "ok": False, "message": "公式ページから取得できなかったよ。",
+            "racers": {}, "start_by_course": {}, "weather": {}
+        }
+        try:
+            response = requests.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; BoatRaceAI/1.0)"},
+                timeout=12,
+            )
+            response.raise_for_status()
+            soup = BeautifulSoup(response.content, "html.parser")
+            tables = soup.find_all("table")
+
+            def cell_text(cell):
+                return cell.get_text(" ", strip=True).replace("\\xa0", " ").strip()
+
+            def parse_number(text_value):
+                match = re.search(r"-?\\d+(?:\\.\\d+)?", str(text_value).replace(",", ""))
+                return float(match.group(0)) if match else np.nan
+
+            def parse_st(text_value):
+                value = str(text_value).strip().upper()
+                if value in ("", "L", "-", "－"):
+                    return np.nan
+                match = re.search(r"F?\\s*(-?\\d*\\.?\\d+)", value)
+                if not match:
+                    return np.nan
+                number = parse_number(match.group(1))
+                if not np.isfinite(number):
+                    return np.nan
+                return -abs(number) if value.startswith("F") else number
+
+            # 展示タイム欄がある表から、枠番ごとの値を取得する。
+            for table in tables:
+                table_text = cell_text(table)
+                if "展示タイム" not in table_text:
+                    continue
+                for tr in table.find_all("tr"):
+                    cells = tr.find_all(["th", "td"])
+                    if len(cells) < 5:
+                        continue
+                    lane_text = cell_text(cells[0])
+                    if lane_text not in {"1", "2", "3", "4", "5", "6"}:
+                        continue
+                    lane = int(lane_text)
+                    exhibition = parse_number(cell_text(cells[4]))
+                    if np.isfinite(exhibition):
+                        result["racers"].setdefault(lane, {})["展示タイム"] = exhibition
+
+            # スタート展示表はコース番号とSTを対応づける。
+            for table in tables:
+                table_text = cell_text(table)
+                if "スタート展示" not in table_text and "コース" not in table_text:
+                    continue
+                for tr in table.find_all("tr"):
+                    cells = tr.find_all(["th", "td"])
+                    if len(cells) < 2:
+                        continue
+                    course_text = cell_text(cells[0])
+                    if course_text not in {"1", "2", "3", "4", "5", "6"}:
+                        continue
+                    st_value = parse_st(cell_text(cells[-1]))
+                    if np.isfinite(st_value):
+                        result["start_by_course"][int(course_text)] = st_value
+
+            page_text = soup.get_text(" ", strip=True)
+            weather_patterns = {
+                "気温": r"気温\\s*([0-9]+(?:\\.[0-9]+)?)\\s*℃",
+                "水温": r"水温\\s*([0-9]+(?:\\.[0-9]+)?)\\s*℃",
+                "風速": r"風速\\s*([0-9]+(?:\\.[0-9]+)?)\\s*m",
+                "波高": r"波高\\s*([0-9]+(?:\\.[0-9]+)?)\\s*cm",
+            }
+            for key, pattern in weather_patterns.items():
+                match = re.search(pattern, page_text)
+                if match:
+                    result["weather"][key] = float(match.group(1))
+
+            # 天候名・風向はページ上の画像代替テキストも確認する。
+            image_text = " ".join(
+                " ".join([img.get("alt", ""), img.get("title", ""), img.get("src", "")])
+                for img in soup.find_all("img")
+            )
+            for direction in WIND_DIRECTIONS.values():
+                if direction != "不明" and direction in image_text:
+                    result["weather"]["風向"] = direction
+                    break
+
+            result["ok"] = bool(result["racers"] or result["start_by_course"] or result["weather"])
+            result["message"] = (
+                "公式ページから直前情報を取得したよ。"
+                if result["ok"] else "公式ページは開けたけれど、直前情報の値がまだ見つからないよ。"
+            )
+            return result
+        except Exception as exc:
+            result["message"] = f"公式直前情報の取得エラー：{type(exc).__name__}"
+            return result
 
 
     def temperature_value(value, source_value=None):
@@ -2160,6 +2267,7 @@ def main():
             with refresh_col:
                 if st.button("🔄 展示・出走データを最新に更新", use_container_width=True, key="refresh_today_exhibition_data"):
                     get_json.clear()
+                    fetch_official_beforeinfo.clear()
                     fetch_official_trifecta_odds.clear()
                     st.session_state["today_data_refresh_requested_at"] = datetime.now(ZoneInfo("Asia/Tokyo"))
                     st.rerun()
@@ -2180,8 +2288,38 @@ def main():
                 (today_df["場番号"] == selected["場番号"])
                 & (today_df["レース"] == selected["レース"])
             ].sort_values("枠番").copy()
-        
+
+            official_preview = {"ok": False, "message": "未取得", "racers": {}, "start_by_course": {}, "weather": {}}
+            if not race_df.empty:
+                try:
+                    race_date = str(race_df.iloc[0].get("日付", TODAY.isoformat()))
+                    official_preview = fetch_official_beforeinfo(
+                        race_date, int(selected["場番号"]), int(selected["レース"])
+                    )
+                    if official_preview.get("ok"):
+                        for row_index, row in race_df.iterrows():
+                            lane = integer(row.get("枠番"))
+                            official_racer = official_preview.get("racers", {}).get(lane, {})
+                            if pd.notna(official_racer.get("展示タイム", np.nan)):
+                                race_df.at[row_index, "展示タイム"] = official_racer["展示タイム"]
+                            course = integer(row.get("進入コース"), lane)
+                            official_st = official_preview.get("start_by_course", {}).get(course)
+                            if official_st is not None and pd.notna(official_st):
+                                race_df.at[row_index, "展示ST"] = official_st
+                        for weather_key in ["気温", "水温", "風速", "波高"]:
+                            weather_value = official_preview.get("weather", {}).get(weather_key)
+                            if weather_value is not None and pd.notna(weather_value):
+                                race_df[weather_key] = weather_value
+                        official_direction = official_preview.get("weather", {}).get("風向")
+                        if official_direction:
+                            reverse_directions = {label: code for code, label in WIND_DIRECTIONS.items()}
+                            race_df["風向"] = official_direction
+                            race_df["風向番号"] = reverse_directions.get(official_direction, np.nan)
+                except Exception as exc:
+                    official_preview["message"] = f"公式直前情報の取得エラー：{type(exc).__name__}"
+
             st.markdown(f"### {selected['レース場']} {int(selected['レース'])}R")
+            st.caption(f"直前情報の取得状況：{official_preview.get('message', '未取得')}")
             if not race_df.empty:
                 try:
                     official_odds_date = pd.to_datetime(race_df.iloc[0].get("日付")).strftime("%Y%m%d")
