@@ -2261,6 +2261,29 @@ def main():
                         mime="text/csv",
                         key="download_prediction_tickets"
                     )
+                    # スマホのメモや共有先でも読みやすいテキスト形式で買い目を保存。
+                    ticket_text_lines = [f"{selected_label} 3連単予想", f"作成日時：{datetime.now().strftime('%Y-%m-%d %H:%M')}", ""]
+                    for ticket_type in ["本命", "穴狙い"]:
+                        ticket_text_lines.append(f"【{ticket_type}】")
+                        ticket_rows = [row for row in export_bets if row["区分"] == ticket_type]
+                        if ticket_rows:
+                            for index, row in enumerate(ticket_rows, start=1):
+                                try:
+                                    score_label = f"{float(row['参考スコア']):.2f}"
+                                except (TypeError, ValueError, OverflowError):
+                                    score_label = str(row["参考スコア"])
+                                ticket_text_lines.append(f"{index}. {row['買い目']}（参考スコア：{score_label}）")
+                        else:
+                            ticket_text_lines.append("買い目なし")
+                        ticket_text_lines.append("")
+                    ticket_text_lines.append("※参考スコアは的中確率・オッズ・払戻金ではありません。締切前に公式情報を確認してください。")
+                    st.download_button(
+                        "📄 買い目をテキストで保存",
+                        data="\n".join(ticket_text_lines).encode("utf-8-sig"),
+                        file_name=f"{selected_label}_買い目.txt",
+                        mime="text/plain",
+                        key="download_prediction_tickets_text"
+                    )
                 input_snapshot = st.session_state.get("last_input_snapshot")
                 if isinstance(input_snapshot, pd.DataFrame) and not input_snapshot.empty:
                     st.download_button(
