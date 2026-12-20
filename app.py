@@ -2208,6 +2208,31 @@ def main():
                                 selected_big.add(ticket_key)
                             if len(big_upset) >= 5:
                                 break
+                    # 条件に合う候補が5点未満なら、通常の本命・穴狙いと重ならない候補で補う。
+                    if len(big_upset) < 5:
+                        selected_big = {tuple(item[0]) for item in big_upset}
+                        fallback_pool = []
+                        for candidate in all_combos:
+                            if not isinstance(candidate, (list, tuple)) or len(candidate) < 2:
+                                continue
+                            ticket = candidate[0]
+                            if not isinstance(ticket, (list, tuple)) or len(ticket) != 3:
+                                continue
+                            try:
+                                ticket_key = tuple(int(value) for value in ticket)
+                                score_value = float(candidate[1])
+                            except (TypeError, ValueError, OverflowError):
+                                continue
+                            if ticket_key in normal_ticket_keys or ticket_key in selected_big or not np.isfinite(score_value):
+                                continue
+                            fallback_pool.append((ticket_key, score_value))
+                        fallback_pool.sort(key=lambda item: (boat_rank_map.get(item[0][0], 6) < 3, item[1]))
+                        for ticket_key, score_value in fallback_pool:
+                            if ticket_key not in selected_big:
+                                big_upset.append((ticket_key, score_value))
+                                selected_big.add(ticket_key)
+                            if len(big_upset) >= 5:
+                                break
                     st.session_state["last_big_upset"] = big_upset
                     st.session_state["last_combo_reasons"] = combo_reasons
                     st.session_state["last_combo_strengths"] = combo_strengths
@@ -2288,7 +2313,7 @@ def main():
                         big_ticket = "-".join(str(int(boat)) for boat in big_bet[0])
                         big_rows.append({"順位": big_index, "3連単": big_ticket, "参考スコア": round(float(big_bet[1]), 3)})
                     st.dataframe(pd.DataFrame(big_rows), use_container_width=True, hide_index=True)
-                    st.caption("総合評価3位以下の艇を1着候補に含み、評価順位4位以下の艇が2艇以上絡む組み合わせから選んでいるよ。")
+                    st.caption("総合評価3位以下の艇を1着候補に含み、評価順位4位以下の艇が2艇以上絡む組み合わせを優先。5点に足りない場合は条件を少し広げて補っているよ。")
                 else:
                     st.info("今回のデータでは条件に合う大穴候補を5点そろえられなかったよ。")
                 st.caption("参考スコアは今回の候補内で比較するための評価値で、的中確率やオッズ・払戻金を示すものではないよ。")
