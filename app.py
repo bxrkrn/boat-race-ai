@@ -114,7 +114,7 @@ def main():
         return None
 
 
-    @st.cache_data(ttl=20, show_spinner=False)
+    @st.cache_data(ttl=5, show_spinner=False)
     def fetch_official_beforeinfo(date_text, stadium_number, race_number):
         """選択レースの公式直前情報ページから展示・気象データを取得する。"""
         url = (
@@ -129,7 +129,7 @@ def main():
             response = requests.get(
                 url,
                 headers={"User-Agent": "Mozilla/5.0 (compatible; BoatRaceAI/1.0)"},
-                timeout=12,
+                timeout=(2.5, 5),
             )
             response.raise_for_status()
             soup = BeautifulSoup(response.content, "html.parser")
