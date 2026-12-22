@@ -135,25 +135,36 @@ def main():
             soup = BeautifulSoup(response.content, "html.parser")
             tables = soup.find_all("table")
 
+            import unicodedata
+
             def cell_text(cell):
-                return cell.get_text(" ", strip=True).replace(chr(160), " ").strip()
+                visible = cell.get_text(" ", strip=True)
+                image_labels = " ".join(
+                    " ".join([img.get("alt", ""), img.get("title", "")])
+                    for img in cell.find_all("img")
+                )
+                return unicodedata.normalize(
+                    "NFKC", (visible + " " + image_labels).replace(chr(160), " ")
+                ).strip()
 
             def parse_number(text_value):
-                match = re.search(r"-?\d+(?:\.\d+)?", str(text_value).replace(",", ""))
+                normalized = unicodedata.normalize("NFKC", str(text_value)).replace(",", "")
+                match = re.search(r"-?\d+(?:\.\d+)?", normalized)
                 return float(match.group(0)) if match else np.nan
 
             def parse_st(text_value):
-                value = str(text_value).strip().upper()
-                if value in ("", "L", "-", "－"):
+                value = unicodedata.normalize("NFKC", str(text_value)).strip().upper()
+                if value in ("", "L", "-", "－", "欠", "欠場"):
                     return np.nan
-                match = re.search(r"F?\s*(-?\d*\.?\d+)", value)
+                # ST欄に付くF表記や空白・装飾文字の違いを吸収する。
+                match = re.search(r"(?<!\d)(F\s*)?(-?\d*\.\d+|-?\d+)(?!\d)", value)
                 if not match:
                     return np.nan
                 try:
-                    number = float(match.group(1))
+                    number = float(match.group(2))
                 except (TypeError, ValueError):
                     return np.nan
-                return -abs(number) if value.startswith("F") else number
+                return -abs(number) if match.group(1) else number
 
             # 展示タイム欄がある表から、枠番ごとの値を取得する。
             for table in tables:
@@ -172,19 +183,33 @@ def main():
                     if np.isfinite(exhibition):
                         result["racers"].setdefault(lane, {})["展示タイム"] = exhibition
 
-            # スタート展示表はコース番号とSTを対応づける。
+            # スタート展示表は、表の見出しやセル配置が多少違っても候補行を探す。
             for table in tables:
                 table_text = cell_text(table)
-                if "スタート展示" not in table_text and "コース" not in table_text:
+                if "スタート展示" not in table_text and "コース" not in table_text and "ST" not in table_text.upper():
                     continue
                 for tr in table.find_all("tr"):
                     cells = tr.find_all(["th", "td"])
                     if len(cells) < 2:
                         continue
-                    course_text = cell_text(cells[0])
-                    if course_text not in {"1", "2", "3", "4", "5", "6"}:
+                    # コース番号が先頭セルとは限らないため、先頭2セルを確認する。
+                    course_text = ""
+                    course_cell_index = None
+                    for cell_index, cell in enumerate(cells[:2]):
+                        candidate = unicodedata.normalize("NFKC", cell_text(cell)).strip()
+                        if candidate in {"1", "2", "3", "4", "5", "6"}:
+                            course_text = candidate
+                            course_cell_index = cell_index
+                            break
+                    if not course_text:
                         continue
-                    st_value = parse_st(cell_text(cells[-1]))
+                    # STが末尾セル以外に置かれる表示形式にも対応する。
+                    st_value = np.nan
+                    for cell in reversed(cells[course_cell_index + 1:]):
+                        candidate_value = parse_st(cell_text(cell))
+                        if np.isfinite(candidate_value) and abs(candidate_value) <= 1.0:
+                            st_value = candidate_value
+                            break
                     if np.isfinite(st_value):
                         result["start_by_course"][int(course_text)] = st_value
 
