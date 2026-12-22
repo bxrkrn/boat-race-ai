@@ -128,8 +128,13 @@ def main():
         try:
             response = requests.get(
                 url,
-                headers={"User-Agent": "Mozilla/5.0 (compatible; BoatRaceAI/1.0)"},
-                timeout=(2.5, 5),
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+                    "Referer": "https://www.boatrace.jp/owpc/pc/",
+                },
+                timeout=(4, 10),
             )
             response.raise_for_status()
             soup = BeautifulSoup(response.content, "html.parser")
@@ -284,7 +289,7 @@ def main():
             )
             return result
         except Exception as exc:
-            result["message"] = f"公式直前情報の取得エラー：{type(exc).__name__}"
+            result["message"] = f"公式直前情報の取得エラー：{type(exc).__name__}（{str(exc)[:160]}）"
             return result
 
 
