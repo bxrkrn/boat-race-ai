@@ -183,35 +183,63 @@ def main():
                     if np.isfinite(exhibition):
                         result["racers"].setdefault(lane, {})["展示タイム"] = exhibition
 
-            # スタート展示表は、表の見出しやセル配置が多少違っても候補行を探す。
-            for table in tables:
-                table_text = cell_text(table)
-                if "スタート展示" not in table_text and "コース" not in table_text and "ST" not in table_text.upper():
+            # スタート展示は通常、table1_boatImage1内の
+            # table1_boatImage1Number(is-type=進入コース) と
+            # table1_boatImage1Time(ST) に格納される。
+            # 表のセル位置ではなく専用クラスから読むことで、HTMLの列構成に左右されない。
+            for boat_block in soup.select("div.table1_boatImage1"):
+                number_node = boat_block.select_one(
+                    "span.table1_boatImage1Number"
+                )
+                time_node = boat_block.select_one(
+                    "span.table1_boatImage1Time"
+                )
+                if number_node is None or time_node is None:
                     continue
-                for tr in table.find_all("tr"):
-                    cells = tr.find_all(["th", "td"])
-                    if len(cells) < 2:
+                number_classes = number_node.get("class", [])
+                course_match = next(
+                    (
+                        re.search(r"is-type([1-6])", class_name)
+                        for class_name in number_classes
+                        if re.search(r"is-type([1-6])", class_name)
+                    ),
+                    None,
+                )
+                if course_match is None:
+                    continue
+                course = int(course_match.group(1))
+                st_value = parse_st(cell_text(time_node))
+                if np.isfinite(st_value) and abs(st_value) <= 1.0:
+                    result["start_by_course"][course] = st_value
+
+            # 公式サイト側のHTMLが別形式になった場合だけ、表形式の読み取りを予備利用。
+            if not result["start_by_course"]:
+                for table in tables:
+                    table_text = cell_text(table)
+                    if "スタート展示" not in table_text and "コース" not in table_text and "ST" not in table_text.upper():
                         continue
-                    # コース番号が先頭セルとは限らないため、先頭2セルを確認する。
-                    course_text = ""
-                    course_cell_index = None
-                    for cell_index, cell in enumerate(cells[:2]):
-                        candidate = unicodedata.normalize("NFKC", cell_text(cell)).strip()
-                        if candidate in {"1", "2", "3", "4", "5", "6"}:
-                            course_text = candidate
-                            course_cell_index = cell_index
-                            break
-                    if not course_text:
-                        continue
-                    # STが末尾セル以外に置かれる表示形式にも対応する。
-                    st_value = np.nan
-                    for cell in reversed(cells[course_cell_index + 1:]):
-                        candidate_value = parse_st(cell_text(cell))
-                        if np.isfinite(candidate_value) and abs(candidate_value) <= 1.0:
-                            st_value = candidate_value
-                            break
-                    if np.isfinite(st_value):
-                        result["start_by_course"][int(course_text)] = st_value
+                    for tr in table.find_all("tr"):
+                        cells = tr.find_all(["th", "td"])
+                        if len(cells) < 2:
+                            continue
+                        course_text = ""
+                        course_cell_index = None
+                        for cell_index, cell in enumerate(cells[:2]):
+                            candidate = unicodedata.normalize("NFKC", cell_text(cell)).strip()
+                            if candidate in {"1", "2", "3", "4", "5", "6"}:
+                                course_text = candidate
+                                course_cell_index = cell_index
+                                break
+                        if not course_text:
+                            continue
+                        st_value = np.nan
+                        for cell in reversed(cells[course_cell_index + 1:]):
+                            candidate_value = parse_st(cell_text(cell))
+                            if np.isfinite(candidate_value) and abs(candidate_value) <= 1.0:
+                                st_value = candidate_value
+                                break
+                        if np.isfinite(st_value):
+                            result["start_by_course"][int(course_text)] = st_value
 
             import unicodedata
             page_text = unicodedata.normalize("NFKC", soup.get_text(" ", strip=True))
