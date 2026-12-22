@@ -171,22 +171,38 @@ def main():
                     return np.nan
                 return -abs(number) if match.group(1) else number
 
-            # 展示タイム欄がある表から、枠番ごとの値を取得する。
-            for table in tables:
-                table_text = cell_text(table)
-                if "展示タイム" not in table_text:
-                    continue
-                for tr in table.find_all("tr"):
+            # 展示タイムは公式ページの is-fs12 行にある td[4] が基本位置。
+            # 見出し文字列の有無に依存すると、HTMLの分割・空白差で全件取り逃すため、
+            # まず公式の行クラスを直接読み、次に表見出しベースの方法を予備利用する。
+            for tr in soup.select("tr.is-fs12"):
+                cells = tr.find_all(["th", "td"], recursive=False)
+                if len(cells) < 5:
                     cells = tr.find_all(["th", "td"])
-                    if len(cells) < 5:
+                if len(cells) < 5:
+                    continue
+                lane_text = unicodedata.normalize("NFKC", cell_text(cells[0])).strip()
+                if lane_text not in {"1", "2", "3", "4", "5", "6"}:
+                    continue
+                exhibition = parse_number(cell_text(cells[4]))
+                if np.isfinite(exhibition) and 5.0 <= exhibition <= 8.5:
+                    result["racers"].setdefault(int(lane_text), {})["展示タイム"] = exhibition
+
+            # クラス名が変わった場合の予備読み取り。
+            if not result["racers"]:
+                for table in tables:
+                    table_text = cell_text(table)
+                    if "展示タイム" not in table_text:
                         continue
-                    lane_text = cell_text(cells[0])
-                    if lane_text not in {"1", "2", "3", "4", "5", "6"}:
-                        continue
-                    lane = int(lane_text)
-                    exhibition = parse_number(cell_text(cells[4]))
-                    if np.isfinite(exhibition):
-                        result["racers"].setdefault(lane, {})["展示タイム"] = exhibition
+                    for tr in table.find_all("tr"):
+                        cells = tr.find_all(["th", "td"])
+                        if len(cells) < 5:
+                            continue
+                        lane_text = unicodedata.normalize("NFKC", cell_text(cells[0])).strip()
+                        if lane_text not in {"1", "2", "3", "4", "5", "6"}:
+                            continue
+                        exhibition = parse_number(cell_text(cells[4]))
+                        if np.isfinite(exhibition) and 5.0 <= exhibition <= 8.5:
+                            result["racers"].setdefault(int(lane_text), {})["展示タイム"] = exhibition
 
             # スタート展示は通常、table1_boatImage1内の
             # table1_boatImage1Number(is-type=進入コース) と
